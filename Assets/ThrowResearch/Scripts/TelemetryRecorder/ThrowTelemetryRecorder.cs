@@ -10,6 +10,10 @@ using UnityEngine.XR;
 
 public class ThrowTelemetryRecorder : MonoBehaviour
 {
+    [Header("HMD")]
+    [SerializeField]
+    private Transform headTransform;
+
     [Header("Controller")]
     [SerializeField] private Transform controllerTransform;
 
@@ -219,6 +223,15 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         Vector3 localPosition;
         Quaternion localRotation;
 
+        Vector3 headWorldPosition = Vector3.zero;
+        Quaternion headWorldRotation = Quaternion.identity;
+
+        if (headTransform != null)
+        {
+            headWorldPosition = headTransform.position;
+            headWorldRotation = headTransform.rotation;
+        }
+
         if (referenceRoot != null)
         {
             localPosition =
@@ -306,6 +319,9 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         {
             time = now,
             frame = Time.frameCount,
+
+            headWorldPosition = headWorldPosition,
+            headWorldRotation = headWorldRotation,
 
             worldPosition = worldPosition,
             worldRotation = worldRotation,
@@ -401,6 +417,8 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             "time,frame,sample_interval,sample_hz," +
             "world_px,world_py,world_pz," +
             "world_rx,world_ry,world_rz,world_rw," +
+            "head_px,head_py,head_pz," +
+            "head_rx,head_ry,head_rz,head_rw," +
             "local_px,local_py,local_pz," +
             "local_rx,local_ry,local_rz,local_rw," +
             "runtime_vx,runtime_vy,runtime_vz," +
@@ -428,6 +446,15 @@ public class ThrowTelemetryRecorder : MonoBehaviour
                 F(s.worldRotation.y),
                 F(s.worldRotation.z),
                 F(s.worldRotation.w),
+
+                F(s.headWorldPosition.x),
+                F(s.headWorldPosition.y),
+                F(s.headWorldPosition.z),
+
+                F(s.headWorldRotation.x),
+                F(s.headWorldRotation.y),
+                F(s.headWorldRotation.z),
+                F(s.headWorldRotation.w),
 
                 F(s.localPosition.x),
                 F(s.localPosition.y),
@@ -505,6 +532,9 @@ public class ThrowTelemetryRecorder : MonoBehaviour
     {
         public double time;
         public int frame;
+
+        public Vector3 headWorldPosition;
+        public Quaternion headWorldRotation;
 
         public Vector3 worldPosition;
         public Quaternion worldRotation;
