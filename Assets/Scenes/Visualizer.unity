@@ -185,7 +185,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  - {fileID: 2100000, guid: e499c3d3c60ac294abb1babbd1be13f3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -10408,7 +10408,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  - {fileID: 2100000, guid: 17e973afc7c632f4e86c9e2d089d7aa1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -10528,16 +10528,40 @@ MonoBehaviour:
   releasedColor: {r: 0, g: 0, b: 1, a: 1}
   pressedColor: {r: 1, g: 0, b: 0, a: 1}
   headLineWidth: 0.005
-  headLineColor: {r: 0, g: 1, b: 0, a: 1}
+  headLineColor: {r: 0.9810977, g: 0, b: 1, a: 1}
   headPointSize: 0.0175
-  headPointColor: {r: 0, g: 1, b: 0, a: 1}
+  headPointColor: {r: 1, g: 0, b: 0.79543877, a: 1}
+  selectedHeadColor: {r: 0.055684675, g: 1, b: 0.015686274, a: 1}
+  selectedHeadPointSize: 0.06
   headPointInterval: 5
   pairLineInterval: 5
   pairLineColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  drawPairLine: 0
   headArrowInterval: 50
   arrowLength: 0.18
   arrowHeadLength: 0.045
   arrowHeadWidth: 0.035
+  drawArmIK: 1
+  armIKInterval: 5
+  armIKColor: {r: 0.11361098, g: 1, b: 0, a: 1}
+  armIKMaterial: {fileID: 2100000, guid: 85e557ab163cefe46bdf22354c90a1b1, type: 2}
+  poseTime: 0
+  autoPlay: 1
+  playbackSpeed: 1
+  loopPlayback: 1
+  showSinglePose: 1
+  neckBackOffset: 0.08
+  neckDrop: 0.18
+  shoulderHalfWidth: 0.225
+  shoulderDrop: 0.03
+  autoRigArmLength: 1
+  autoRigScale: 1.02
+  upperArmRatio: 0.52
+  upperArmLength: 0.32
+  forearmLength: 0.3
+  elbowOutWeight: 1
+  elbowDownWeight: 0.35
+  elbowBackWeight: 0.15
 --- !u!114 &2011873521
 MonoBehaviour:
   m_ObjectHideFlags: 0

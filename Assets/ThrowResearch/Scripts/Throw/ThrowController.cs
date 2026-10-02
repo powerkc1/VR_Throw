@@ -1,0 +1,278 @@
+using UnityEngine;
+
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+
+
+public class ThrowController : MonoBehaviour
+{
+    [Header("Mode")]
+
+    [SerializeField]
+    private ThrowMode mode =
+        ThrowMode.Baseline;
+
+
+    [Header("XRI")]
+
+    [SerializeField]
+    private XRBaseInputInteractor interactor;
+
+
+    [Header("Throw Ball")]
+
+    [SerializeField]
+    private ThrowBall ball;
+
+
+    [Header("Input / Motion")]
+
+    [SerializeField]
+    private ThrowInputSource inputSource;
+
+    [SerializeField]
+    private ThrowMotionHistory motionHistory;
+
+
+    [Header("Grab Policy")]
+
+    [SerializeField]
+    private MonoBehaviour grabPolicyBehaviour;
+
+
+    [Header("Algorithms")]
+
+    [SerializeField]
+    private MonoBehaviour baselineAlgorithmBehaviour;
+
+    [SerializeField]
+    private MonoBehaviour proposedAlgorithmBehaviour;
+
+
+    private IGrabPolicy grabPolicy;
+
+    private IThrowAlgorithm baselineAlgorithm;
+    private IThrowAlgorithm proposedAlgorithm;
+
+
+    private XRInputButtonReader.InputSourceMode
+        originalSelectInputMode;
+
+
+    private IThrowAlgorithm ActiveAlgorithm =>
+        mode == ThrowMode.Baseline
+            ? baselineAlgorithm
+            : proposedAlgorithm;
+
+
+    private void Awake()
+    {
+        grabPolicy =
+            grabPolicyBehaviour
+            as IGrabPolicy;
+
+        baselineAlgorithm =
+            baselineAlgorithmBehaviour
+            as IThrowAlgorithm;
+
+        proposedAlgorithm =
+            proposedAlgorithmBehaviour
+            as IThrowAlgorithm;
+
+
+        if (grabPolicy == null)
+        {
+            Debug.LogError(
+                "[ThrowController] " +
+                "Grab Policy가 IGrabPolicy를 구현하지 않습니다."
+            );
+        }
+
+
+        if (baselineAlgorithm == null)
+        {
+            Debug.LogError(
+                "[ThrowController] " +
+                "Baseline Algorithm이 없습니다."
+            );
+        }
+
+
+        if (proposedAlgorithm == null)
+        {
+            Debug.LogWarning(
+                "[ThrowController] " +
+                "Proposed Algorithm이 없습니다."
+            );
+        }
+
+
+        // -----------------------------------------
+        // XRI 자동 Select 완전히 차단
+        // -----------------------------------------
+
+        if (interactor != null)
+        {
+            originalSelectInputMode =
+                interactor
+                    .selectInput
+                    .inputSourceMode;
+
+            interactor
+                .selectInput
+                .inputSourceMode =
+                XRInputButtonReader
+                    .InputSourceMode
+                    .Unused;
+        }
+    }
+
+
+    private void OnDestroy()
+    {
+        // Editor 종료 시 원상복구
+        if (interactor != null)
+        {
+            interactor
+                .selectInput
+                .inputSourceMode =
+                originalSelectInputMode;
+        }
+    }
+
+
+    private void Update()
+    {
+        if (interactor == null ||
+            ball == null ||
+            inputSource == null ||
+            motionHistory == null ||
+            grabPolicy == null)
+        {
+            return;
+        }
+
+
+        // ==========================================
+        // NOT HOLDING
+        // ==========================================
+
+        if (!ball.IsHeld)
+        {
+            TryGrab();
+
+            return;
+        }
+
+
+        // ==========================================
+        // HOLDING
+        // ==========================================
+
+        motionHistory.Capture();
+
+
+        IThrowAlgorithm algorithm =
+            ActiveAlgorithm;
+
+        if (algorithm == null)
+            return;
+
+
+        if (!algorithm.TryDecide(
+                motionHistory,
+                out ThrowDecision decision))
+        {
+            // 알고리즘: 아직 놓지 마라
+            return;
+        }
+
+
+        // 알고리즘이 "지금 던져라" 판단
+        ball.ExecuteThrow(
+            interactor,
+            decision
+        );
+
+
+        algorithm.EndThrow();
+
+        motionHistory.End();
+
+        grabPolicy.NotifyGrabEnded();
+    }
+
+
+    private void TryGrab()
+    {
+        if (!grabPolicy.ShouldGrab(
+                inputSource))
+        {
+            return;
+        }
+
+
+        // 공이 실제 Hover 대상인지 확인
+        if (!interactor.IsHovering(
+                ball.GrabInteractable))
+        {
+            return;
+        }
+
+
+        ball.PrepareManagedGrab();
+
+
+        // XRI 자체 Attach/Follow 기능은 그대로 사용
+        interactor.StartManualInteraction(
+            (IXRSelectInteractable)ball.GrabInteractable
+        );
+
+
+        if (!ball.IsHeld)
+        {
+            Debug.LogWarning(
+                "[ThrowController] " +
+                "Manual Grab 실패."
+            );
+
+            return;
+        }
+
+
+        grabPolicy.NotifyGrabStarted();
+
+
+        motionHistory.Begin(
+            ball
+        );
+
+
+        IThrowAlgorithm algorithm =
+            ActiveAlgorithm;
+
+        algorithm?.BeginThrow();
+    }
+
+
+    public void SetMode(
+        ThrowMode newMode)
+    {
+        if (ball != null &&
+            ball.IsHeld)
+        {
+            Debug.LogWarning(
+                "[ThrowController] " +
+                "Ball을 잡은 중에는 Mode 변경 불가."
+            );
+
+            return;
+        }
+
+
+        mode =
+            newMode;
+    }
+}

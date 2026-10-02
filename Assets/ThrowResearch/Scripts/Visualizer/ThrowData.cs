@@ -27,11 +27,8 @@ public struct ThrowSample
 
     public float grip;
     public float trigger;
-    public float xriGrab;
 
-    public bool grabPressed;
-    public bool grabDownEvent;
-    public bool grabUpEvent;
+    public bool xriSelect;
 
     public bool isTracked;
     public int trackingState;

@@ -52,10 +52,10 @@ public class CsvThrowLoader : MonoBehaviour
         if (loadLatest)
         {
             string latest =
-                Directory
-                    .EnumerateFiles(folder, "*.csv")
-                    .OrderByDescending(File.GetLastWriteTimeUtc)
-                    .FirstOrDefault();
+            Directory
+                .EnumerateFiles(folder, "*_controller.csv")
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
 
             return latest;
         }
@@ -182,18 +182,9 @@ public class CsvThrowLoader : MonoBehaviour
                 trigger =
                     GetFloat(cells, columns, "trigger"),
 
-                xriGrab =
-                    GetFloat(cells, columns, "xri_grab"),
-
-                grabPressed =
-                    GetBool(cells, columns, "grab_pressed"),
-
-                grabDownEvent =
-                    GetBool(cells, columns, "grab_down_event"),
-
-                grabUpEvent =
-                    GetBool(cells, columns, "grab_up_event"),
-
+                xriSelect =
+                    GetBool(cells, columns, "xri_select"),
+                
                 isTracked =
                     GetBool(cells, columns, "is_tracked"),
 

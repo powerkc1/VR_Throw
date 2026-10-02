@@ -1,0 +1,147 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+
+
+[RequireComponent(typeof(Rigidbody))]
+[RequireComponent(typeof(XRGrabInteractable))]
+public class ThrowBall : MonoBehaviour
+{
+    private Rigidbody rb;
+
+    private XRGrabInteractable grabInteractable;
+
+
+    public Rigidbody Rigidbody =>
+        rb;
+
+    public XRGrabInteractable GrabInteractable =>
+        grabInteractable;
+
+    public bool IsHeld =>
+        grabInteractable != null &&
+        grabInteractable.isSelected;
+
+
+    private void Awake()
+    {
+        rb =
+            GetComponent<Rigidbody>();
+
+        grabInteractable =
+            GetComponent<XRGrabInteractable>();
+    }
+
+
+    /// <summary>
+    /// 우리 시스템이 Grab을 관리하는 동안
+    /// 예상치 못한 SelectExit가 발생해도
+    /// 자동 Throw하지 않도록 기본값 OFF.
+    /// </summary>
+    public void PrepareManagedGrab()
+    {
+        grabInteractable.throwOnDetach =
+            false;
+    }
+
+
+    public void ExecuteThrow(
+        XRBaseInteractor interactor,
+        ThrowDecision decision)
+    {
+        switch (decision.executionType)
+        {
+            case ThrowExecutionType.XriNative:
+
+                ExecuteXriNative(
+                    interactor
+                );
+
+                break;
+
+
+            case ThrowExecutionType.OverrideState:
+
+                ExecuteOverride(
+                    interactor,
+                    decision.state
+                );
+
+                break;
+        }
+    }
+
+
+    // ===============================================
+    // Baseline
+    // ===============================================
+
+    private void ExecuteXriNative(
+        XRBaseInteractor interactor)
+    {
+        // XRI가 자신의 smoothing / velocity
+        // 계산 결과를 Rigidbody에 적용하도록 허용.
+        grabInteractable.throwOnDetach =
+            true;
+
+        interactor.EndManualInteraction();
+    }
+
+
+    // ===============================================
+    // Proposed
+    // ===============================================
+
+    private void ExecuteOverride(
+        XRBaseInteractor interactor,
+        ThrowState state)
+    {
+        // XRI velocity 적용 금지
+        grabInteractable.throwOnDetach =
+            false;
+
+
+        // 먼저 XRI 선택 종료
+        interactor.EndManualInteraction();
+
+
+        // XRI Drop/Detach 처리가 완전히 끝난 뒤
+        // SAME Rigidbody에 보정 상태 적용.
+        StartCoroutine(
+            ApplyOverrideAfterDetach(
+                state
+            )
+        );
+    }
+
+
+    private IEnumerator ApplyOverrideAfterDetach(
+        ThrowState state)
+    {
+        // XRI는 Select Exit 뒤 Detach 마무리 작업을
+        // 프레임 후반에 처리할 수 있으므로 그 이후 적용.
+        yield return new WaitForEndOfFrame();
+
+
+        rb.position =
+            state.position;
+
+        rb.rotation =
+            state.rotation;
+
+
+        rb.linearVelocity =
+            state.velocity;
+
+        rb.angularVelocity =
+            state.angularVelocity;
+
+
+        rb.WakeUp();
+
+
+        // Teleport된 Collider Transform 동기화
+        Physics.SyncTransforms();
+    }
+}
