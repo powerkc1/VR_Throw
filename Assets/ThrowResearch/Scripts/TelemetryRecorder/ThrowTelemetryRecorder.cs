@@ -7,21 +7,23 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 public class ThrowTelemetryRecorder : MonoBehaviour
 {
+    [Header("HMD")]
+    [SerializeField]
+    private Transform headTransform;
+
     [Header("Controller")]
     [SerializeField] private Transform controllerTransform;
 
     [Tooltip("Optional. XR Origin 기준 좌표도 저장하고 싶으면 XR Origin Transform 할당")]
     [SerializeField] private Transform referenceRoot;
 
-    [Header("XRI Input Actions")]
-    [Tooltip("XRI Right Interaction / Select")]
-    [SerializeField] private InputActionReference grabAction;
-
-    [Tooltip("XRI Right Interaction / Select Value")]
-    [SerializeField] private InputActionReference grabValueAction;
+    [Header("XRI")]
+    [Tooltip("실제로 Ball을 Select하는 Right Hand Interactor")]
+    [SerializeField] private XRBaseInteractor interactor;
 
     [Header("Recording")]
     [Tooltip("오른손 A 버튼으로 녹화 시작/종료")]
@@ -34,10 +36,6 @@ public class ThrowTelemetryRecorder : MonoBehaviour
     private UnityEngine.XR.InputDevice rightController;
 
     private bool isRecording;
-    private bool isGrabPressed;
-
-    private bool grabPressedThisFrame;
-    private bool grabReleasedThisFrame;
 
     private Vector3 previousPosition;
     private Quaternion previousRotation;
@@ -57,7 +55,9 @@ public class ThrowTelemetryRecorder : MonoBehaviour
     public float CurrentGrip { get; private set; }
     public float CurrentTrigger { get; private set; }
 
-    public bool CurrentGrabPressed => isGrabPressed;
+    public bool CurrentGrabPressed =>
+        interactor != null &&
+        interactor.hasSelection;
     public bool CurrentTracked { get; private set; }
 
     // 샘플링 간격 통제
@@ -91,13 +91,6 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             recordToggleAction.performed += OnRecordToggle;
             recordToggleAction.Enable();
         }
-
-        if (grabAction != null)
-        {
-            grabAction.action.performed += OnGrabPressed;
-            grabAction.action.canceled += OnGrabReleased;
-        }
-
         RefreshXRDevice();
     }
 
@@ -107,12 +100,6 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         {
             recordToggleAction.performed -= OnRecordToggle;
             recordToggleAction.Disable();
-        }
-
-        if (grabAction != null)
-        {
-            grabAction.action.performed -= OnGrabPressed;
-            grabAction.action.canceled -= OnGrabReleased;
         }
     }
 
@@ -125,9 +112,6 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             return;
 
         RecordSample();
-
-        grabPressedThisFrame = false;
-        grabReleasedThisFrame = false;
     }
 
     private void OnRecordToggle(InputAction.CallbackContext context)
@@ -136,18 +120,6 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             StopRecording();
         else
             StartRecording();
-    }
-
-    private void OnGrabPressed(InputAction.CallbackContext context)
-    {
-        isGrabPressed = true;
-        grabPressedThisFrame = true;
-    }
-
-    private void OnGrabReleased(InputAction.CallbackContext context)
-    {
-        isGrabPressed = false;
-        grabReleasedThisFrame = true;
     }
 
     private void StartRecording()
@@ -219,6 +191,15 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         Vector3 localPosition;
         Quaternion localRotation;
 
+        Vector3 headWorldPosition = Vector3.zero;
+        Quaternion headWorldRotation = Quaternion.identity;
+
+        if (headTransform != null)
+        {
+            headWorldPosition = headTransform.position;
+            headWorldRotation = headTransform.rotation;
+        }
+
         if (referenceRoot != null)
         {
             localPosition =
@@ -276,10 +257,9 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             );
         }
 
-        float xriGrabValue = 0f;
-
-        if (grabValueAction != null)
-            xriGrabValue = grabValueAction.action.ReadValue<float>();
+        bool xriSelect =
+            interactor != null &&
+            interactor.hasSelection;
 
         Vector3 calculatedVelocity = Vector3.zero;
         Vector3 calculatedAngularVelocity = Vector3.zero;
@@ -307,6 +287,9 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             time = now,
             frame = Time.frameCount,
 
+            headWorldPosition = headWorldPosition,
+            headWorldRotation = headWorldRotation,
+
             worldPosition = worldPosition,
             worldRotation = worldRotation,
 
@@ -321,11 +304,7 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
             gripValue = gripValue,
             triggerValue = triggerValue,
-            xriGrabValue = xriGrabValue,
-
-            grabPressed = isGrabPressed,
-            grabPressedEvent = grabPressedThisFrame,
-            grabReleasedEvent = grabReleasedThisFrame,
+            xriSelect = xriSelect,
 
             sampleInterval = sampleInterval,
             sampleRate = sampleRate,
@@ -389,8 +368,17 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
         Directory.CreateDirectory(folder);
 
-        string filename =
-            $"{DateTime.Now:yyyyMMdd_HHmmss_fff}_throw_{trialIndex:D3}.csv";
+        string filename;
+
+        if (!string.IsNullOrEmpty(currentTrialId))
+        {
+            filename = $"{currentTrialId}_controller.csv";
+        }
+        else
+        {
+            filename =
+                $"{DateTime.Now:yyyyMMdd_HHmmss_fff}_controller.csv";
+        }
 
         string path =
             Path.Combine(folder, filename);
@@ -401,14 +389,15 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             "time,frame,sample_interval,sample_hz," +
             "world_px,world_py,world_pz," +
             "world_rx,world_ry,world_rz,world_rw," +
+            "head_px,head_py,head_pz," +
+            "head_rx,head_ry,head_rz,head_rw," +
             "local_px,local_py,local_pz," +
             "local_rx,local_ry,local_rz,local_rw," +
             "runtime_vx,runtime_vy,runtime_vz," +
             "runtime_avx,runtime_avy,runtime_avz," +
             "calc_vx,calc_vy,calc_vz," +
             "calc_avx,calc_avy,calc_avz," +
-            "grip,trigger,xri_grab," +
-            "grab_pressed,grab_down_event,grab_up_event," +
+            "grip,trigger,xri_select," +
             "is_tracked,tracking_state"
         );
 
@@ -428,6 +417,15 @@ public class ThrowTelemetryRecorder : MonoBehaviour
                 F(s.worldRotation.y),
                 F(s.worldRotation.z),
                 F(s.worldRotation.w),
+
+                F(s.headWorldPosition.x),
+                F(s.headWorldPosition.y),
+                F(s.headWorldPosition.z),
+
+                F(s.headWorldRotation.x),
+                F(s.headWorldRotation.y),
+                F(s.headWorldRotation.z),
+                F(s.headWorldRotation.w),
 
                 F(s.localPosition.x),
                 F(s.localPosition.y),
@@ -456,11 +454,7 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
                 F(s.gripValue),
                 F(s.triggerValue),
-                F(s.xriGrabValue),
-
-                B(s.grabPressed),
-                B(s.grabPressedEvent),
-                B(s.grabReleasedEvent),
+                B(s.xriSelect),
 
                 B(s.isTracked),
                 s.trackingState
@@ -506,6 +500,9 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         public double time;
         public int frame;
 
+        public Vector3 headWorldPosition;
+        public Quaternion headWorldRotation;
+
         public Vector3 worldPosition;
         public Quaternion worldRotation;
 
@@ -520,11 +517,8 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
         public float gripValue;
         public float triggerValue;
-        public float xriGrabValue;
 
-        public bool grabPressed;
-        public bool grabPressedEvent;
-        public bool grabReleasedEvent;
+        public bool xriSelect;
 
         public bool isTracked;
         public int trackingState;
@@ -532,5 +526,24 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         // 샘플링 간격과 샘플링 속도
         public double sampleInterval;
         public double sampleRate;
+    }
+
+    // Public methods for trial management
+    private string currentTrialId = "";
+    public void BeginTrial(string trialId)
+    {
+        if (isRecording)
+            return;
+
+        currentTrialId = trialId;
+        StartRecording();
+    }
+
+    public void EndTrial()
+    {
+        if (!isRecording)
+            return;
+
+        StopRecording();
     }
 }
