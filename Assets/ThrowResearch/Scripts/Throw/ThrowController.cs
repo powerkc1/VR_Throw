@@ -129,6 +129,25 @@ public class ThrowController : MonoBehaviour
         }
     }
 
+    private void OnEnable()
+    {
+        if (ball != null &&
+            ball.GrabInteractable != null)
+        {
+            ball.GrabInteractable.selectEntered
+                .AddListener(OnBallGrabbed);
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (ball != null &&
+            ball.GrabInteractable != null)
+        {
+            ball.GrabInteractable.selectEntered
+                .RemoveListener(OnBallGrabbed);
+        }
+    }
 
     private void OnDestroy()
     {
@@ -231,29 +250,29 @@ public class ThrowController : MonoBehaviour
         );
 
 
-        if (!ball.IsHeld)
-        {
-            Debug.LogWarning(
-                "[ThrowController] " +
-                "Manual Grab 실패."
-            );
+        //if (!ball.IsHeld)
+        //{
+        //    Debug.LogWarning(
+        //        "[ThrowController] " +
+        //        "Manual Grab 실패."
+        //    );
 
-            return;
-        }
-
-
-        grabPolicy.NotifyGrabStarted();
+        //    return;
+        //}
 
 
-        motionHistory.Begin(
-            ball
-        );
+        //grabPolicy.NotifyGrabStarted();
 
 
-        IThrowAlgorithm algorithm =
-            ActiveAlgorithm;
+        //motionHistory.Begin(
+        //    ball
+        //);
 
-        algorithm?.BeginThrow();
+
+        //IThrowAlgorithm algorithm =
+        //    ActiveAlgorithm;
+
+        //algorithm?.BeginThrow();
     }
 
 
@@ -274,5 +293,20 @@ public class ThrowController : MonoBehaviour
 
         mode =
             newMode;
+    }
+
+    private void OnBallGrabbed(
+    SelectEnterEventArgs args)
+    {
+        Debug.Log("[ThrowController] Ball Grab confirmed");
+
+        grabPolicy.NotifyGrabStarted();
+
+        motionHistory.Begin(ball);
+
+        IThrowAlgorithm algorithm =
+            ActiveAlgorithm;
+
+        algorithm?.BeginThrow();
     }
 }

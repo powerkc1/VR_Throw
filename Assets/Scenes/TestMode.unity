@@ -730,8 +730,7 @@ MonoBehaviour:
   headTransform: {fileID: 550181912}
   controllerTransform: {fileID: 875172905}
   referenceRoot: {fileID: 1602566393}
-  grabAction: {fileID: 187161793506945269, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  grabValueAction: {fileID: -1758520528963094988, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  interactor: {fileID: 0}
   useRightPrimaryButton: 0
 --- !u!114 &875172911
 MonoBehaviour:
@@ -751,7 +750,7 @@ MonoBehaviour:
   inputSource: {fileID: 875172913}
   motionHistory: {fileID: 875172912}
   grabPolicyBehaviour: {fileID: 1768256336}
-  baselineAlgorithmBehaviour: {fileID: 1768256336}
+  baselineAlgorithmBehaviour: {fileID: 1768256335}
   proposedAlgorithmBehaviour: {fileID: 1768256334}
 --- !u!114 &875172912
 MonoBehaviour:
