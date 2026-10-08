@@ -90,6 +90,7 @@ public class ThrowMotionHistory : MonoBehaviour
     public void Begin(ThrowBall ball)
     {
         samples.Clear();
+        replayActive = false;
 
         currentBall = ball;
 
@@ -104,6 +105,33 @@ public class ThrowMotionHistory : MonoBehaviour
     }
 
 
+    private bool replayActive;
+
+    public void BeginReplay()
+    {
+        samples.Clear();
+        currentBall = null;
+        hasPrevious = false;
+        replayActive = true;
+    }
+
+    public void AppendReplaySample(ThrowMotionSample sample)
+    {
+        if (!replayActive)
+            throw new InvalidOperationException("BeginReplay must be called first.");
+        if (double.IsNaN(sample.time) || double.IsInfinity(sample.time) ||
+            (HasSamples && sample.time <= Latest.time))
+            throw new ArgumentException("Replay timestamps must be finite and strictly increasing.");
+        AppendSample(sample);
+    }
+
+    private void AppendSample(ThrowMotionSample sample)
+    {
+        samples.Add(sample);
+        double cutoff = sample.time - historySeconds;
+        while (samples.Count > 0 && samples[0].time < cutoff)
+            samples.RemoveAt(0);
+    }
     public void Capture()
     {
         if (currentBall == null ||
@@ -242,21 +270,7 @@ public class ThrowMotionHistory : MonoBehaviour
             };
 
 
-        samples.Add(sample);
-
-
-        // -----------------------------
-        // Time-based Window
-        // -----------------------------
-
-        double cutoff =
-            now - historySeconds;
-
-        while (samples.Count > 0 &&
-               samples[0].time < cutoff)
-        {
-            samples.RemoveAt(0);
-        }
+        AppendSample(sample);
 
 
         previousPosition =
@@ -275,6 +289,7 @@ public class ThrowMotionHistory : MonoBehaviour
 
     public void End()
     {
+        replayActive = false;
         currentBall = null;
         hasPrevious = false;
     }

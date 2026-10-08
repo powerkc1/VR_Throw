@@ -122,6 +122,33 @@ public class ThrowBall : MonoBehaviour
         // XRI는 Select Exit 뒤 Detach 마무리 작업을
         // 프레임 후반에 처리할 수 있으므로 그 이후 적용.
         yield return new WaitForEndOfFrame();
+        ApplyState(state);
+    }
+
+    public void ExecuteReplayThrow(ThrowDecision decision)
+    {
+        if (decision.executionType != ThrowExecutionType.OverrideState)
+            throw new System.InvalidOperationException("Replay requires OverrideState.");
+        if (IsHeld)
+            throw new System.InvalidOperationException("Ball is XRI selected.");
+        var state = decision.state;
+        float norm = state.rotation.x * state.rotation.x + state.rotation.y * state.rotation.y + state.rotation.z * state.rotation.z + state.rotation.w * state.rotation.w;
+        if (!Finite(state.position) || !Finite(state.velocity) || !Finite(state.angularVelocity) || float.IsNaN(norm) || Mathf.Abs(norm - 1f) > 0.01f)
+            throw new System.ArgumentException("Replay ThrowState must be finite with a unit quaternion.");
+        rb.isKinematic = false;
+        ApplyState(decision.state);
+        transform.SetPositionAndRotation(decision.state.position, decision.state.rotation);
+        Physics.SyncTransforms();
+    }
+
+    private static bool Finite(Vector3 v)
+    {
+        return !float.IsNaN(v.x) && !float.IsInfinity(v.x) &&
+               !float.IsNaN(v.y) && !float.IsInfinity(v.y) &&
+               !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+    }
+    private void ApplyState(ThrowState state)
+    {
 
 
         rb.position =

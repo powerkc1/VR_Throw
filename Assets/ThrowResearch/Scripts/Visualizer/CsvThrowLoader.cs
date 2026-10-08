@@ -33,6 +33,19 @@ public class CsvThrowLoader : MonoBehaviour
         return ParseCsv(path);
     }
 
+    public ThrowData LoadPath(string path)
+    {
+        foreach (var row in EvaluationCsv.Read(path, EvaluationCsv.ControllerHeaders))
+        {
+            EvaluationCsv.Flag(row, "xri_select");
+            EvaluationCsv.Flag(row, "is_tracked");
+            EvaluationCsv.Rotation(row, "world_rx", "world_ry", "world_rz", "world_rw");
+            if (row["grip"] < 0 || row["grip"] > 1 || row["trigger"] < 0 || row["trigger"] > 1)
+                throw new InvalidDataException("Grip/trigger must be raw values in [0,1].");
+        }
+        return ParseCsv(path);
+    }
+
     private string ResolveCsvPath()
     {
         string folder = Path.Combine(

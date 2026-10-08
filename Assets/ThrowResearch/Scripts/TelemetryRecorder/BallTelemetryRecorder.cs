@@ -37,6 +37,76 @@ public class BallTelemetryRecorder : MonoBehaviour
     private double previousSampleTime;
     private bool hasPreviousSample;
 
+    private bool replayRecording;
+    private double replayTime, replayFixedTime;
+    private int replayFrame;
+    private string replayOutputDirectory;
+    public bool IsRecording => isRecording;
+    public string LastSavedPath { get; private set; }
+
+    public BallTrajectoryData GetTrajectory()
+    {
+        var result = new List<BallTrajectorySample>();
+        foreach (var s in samples)
+            result.Add(new BallTrajectorySample
+            {
+                time = s.time, fixedTime = s.fixedTime, frame = s.frame,
+                sampleInterval = s.sampleInterval, position = s.position, rotation = s.rotation,
+                velocity = s.velocity, angularVelocity = s.angularVelocity,
+                isHeld = s.isHeld, releaseEvent = s.releaseEvent,
+                impactEvent = s.impactEvent, impactPosition = s.impactPosition
+            });
+        return new BallTrajectoryData(LastSavedPath, result);
+    }
+
+    public void BeginReplayTrial(string trialId, string outputDirectory = null)
+    {
+        if (isRecording) throw new InvalidOperationException("Recorder is already active.");
+        BeginTrial(trialId + "_proposed");
+        replayRecording = true;
+        replayOutputDirectory = outputDirectory;
+        isHeld = true;
+    }
+
+    public void SetReplayClock(double time, double fixedTime, int frame)
+    {
+        if (!replayRecording) throw new InvalidOperationException("No replay trial.");
+        if (double.IsNaN(time) || double.IsInfinity(time) || double.IsNaN(fixedTime) || double.IsInfinity(fixedTime) ||
+            (hasPreviousSample && time < previousSampleTime))
+            throw new ArgumentException("Replay clock must be finite and nondecreasing.");
+        replayTime = time;
+        replayFixedTime = fixedTime;
+        replayFrame = frame;
+    }
+
+    public void RecordReplayHeldSample()
+    {
+        if (!replayRecording || !isRecording) return;
+        RecordSample(false, false, Vector3.zero);
+    }
+
+    // Call only AFTER ThrowBall applies the override: first flight row is the launch state.
+    public void RecordReplayRelease()
+    {
+        if (!replayRecording || !isRecording) throw new InvalidOperationException("No replay trial.");
+        isHeld = false;
+        hasBeenReleased = true;
+        RecordSample(true, false, Vector3.zero);
+    }
+
+    public void RecordReplayPhysicsSample()
+    {
+        if (replayRecording && isRecording) RecordSample(false, false, Vector3.zero);
+    }
+
+    public void CancelReplayTrial()
+    {
+        if (!replayRecording) return;
+        isRecording = false;
+        replayRecording = false;
+        releaseEventPending = false;
+    }
+
 
     private void Awake()
     {
@@ -76,6 +146,9 @@ public class BallTelemetryRecorder : MonoBehaviour
 
     public void BeginTrial(string trialId)
     {
+        replayRecording = false;
+        LastSavedPath = null;
+        replayOutputDirectory = null;
         currentTrialId = trialId;
 
         samples.Clear();
@@ -103,6 +176,7 @@ public class BallTelemetryRecorder : MonoBehaviour
         isRecording = false;
 
         string path = SaveCsv();
+        LastSavedPath = path;
 
         Debug.Log(
             $"[Ball Telemetry] STOP | " +
@@ -117,7 +191,7 @@ public class BallTelemetryRecorder : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (!isRecording)
+        if (!isRecording || replayRecording)
             return;
 
         RecordSample(
@@ -136,7 +210,7 @@ public class BallTelemetryRecorder : MonoBehaviour
         Vector3 impactPoint)
     {
         double now =
-            Time.realtimeSinceStartupAsDouble;
+            replayRecording ? replayTime : Time.realtimeSinceStartupAsDouble;
 
         double interval = 0.0;
 
@@ -152,10 +226,10 @@ public class BallTelemetryRecorder : MonoBehaviour
                 time = now,
 
                 fixedTime =
-                    Time.fixedTimeAsDouble,
+                    replayRecording ? replayFixedTime : Time.fixedTimeAsDouble,
 
                 frame =
-                    Time.frameCount,
+                    replayRecording ? replayFrame : Time.frameCount,
 
                 sampleInterval =
                     interval,
@@ -272,7 +346,7 @@ public class BallTelemetryRecorder : MonoBehaviour
         );
 
 
-        if (trialManager != null)
+        if (!replayRecording && trialManager != null)
         {
             trialManager.NotifyBallImpact();
         }
@@ -290,7 +364,9 @@ public class BallTelemetryRecorder : MonoBehaviour
     private string SaveCsv()
     {
         string folder =
-            Path.Combine(
+            replayRecording && !string.IsNullOrEmpty(replayOutputDirectory)
+            ? replayOutputDirectory
+            : Path.Combine(
                 Application.persistentDataPath,
                 "ThrowTelemetry"
             );
