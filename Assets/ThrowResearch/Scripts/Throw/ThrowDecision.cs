@@ -1,7 +1,8 @@
 public enum ThrowExecutionType
 {
     XriNative,
-    OverrideState
+    OverrideState,
+    Cancel
 }
 
 
@@ -21,6 +22,11 @@ public struct ThrowDecision
         };
     }
 
+
+    public static ThrowDecision Cancel()
+    {
+        return new ThrowDecision { executionType = ThrowExecutionType.Cancel };
+    }
 
     public static ThrowDecision Override(
         ThrowState state)
