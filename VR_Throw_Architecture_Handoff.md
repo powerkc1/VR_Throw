@@ -1185,3 +1185,16 @@ xri_select
 를 실제 XRI Interactor selection state로 기록하도록 바꾸는 것이다.
 
 또한 현재 `CsvThrowLoader`는 이전 컬럼 이름을 읽고 있으므로 Recorder schema 변경과 함께 반드시 수정해야 한다.
+
+---
+
+# 22. 2026-10-09 Capture 저장 및 Reference Generator 업데이트
+
+- 수집 CSV는 `Application.persistentDataPath/ThrowTelemetry/Trials/<trial_id>/`에 Controller/Ball을 함께 보관한다.
+- Reference CSV는 `Application.persistentDataPath/ThrowTelemetry/Reference/<reference_id>/`에 저장한다.
+- `ThrowCsvStorage`는 플랫폼별 영구 저장 경로, Trial 디렉토리 생성, 기존 루트 CSV의 정리 및 덮어쓰기 방지를 담당한다.
+- `CsvThrowLoader`는 이미 `xri_select`를 사용하며, 최신 파일 검색은 Trial 하위 폴더와 기존 루트의 Controller CSV를 대상으로 한다.
+- 현재 실제 Ball CSV 계약은 `is_held,release_event,impact_event`를 포함하는 23개 컬럼이다. 위의 초기 설계 예시 `held`와 구별해야 한다. 이번 변경에서 CSV 컬럼은 변경하지 않았다.
+- `TrajectoryGenerator.unity`의 `BallLaunch`는 같은 공의 초기 상태를 설정한 후 `BeginReferenceTrial` → `RecordExternalRelease`로 첫 발사 행을 즉시 기록한다. 충돌/시간 제한/수동 종료 후 Reference CSV를 저장한다.
+- 상세 사용법은 `Assets/ThrowResearch/Scripts/Trajectory/README.md`를 참조한다.
+- 조원 소유 영역인 Evaluation 폴더 및 관련 씬·기능은 본 작업 범위에서 제외한다. 공유 Recorder의 기존 replay 저장 경로와 동작은 유지한다.

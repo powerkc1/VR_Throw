@@ -730,7 +730,7 @@ MonoBehaviour:
   headTransform: {fileID: 550181912}
   controllerTransform: {fileID: 875172905}
   referenceRoot: {fileID: 1602566393}
-  interactor: {fileID: 0}
+  interactor: {fileID: 535153662}
   useRightPrimaryButton: 0
 --- !u!114 &875172911
 MonoBehaviour:
