@@ -124,6 +124,9 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
     private void StartRecording()
     {
+        ThrowCsvStorage.OrganizeLegacyFiles();
+        if (string.IsNullOrEmpty(currentTrialId))
+            currentTrialId = $"{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}_trial";
         trialIndex++;
 
         maxSampleInterval = 0.0;
@@ -146,6 +149,7 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         isRecording = false;
 
         string path = SaveCsv();
+        currentTrialId = "";
 
         Debug.Log(
             $"[Telemetry] Recording STOP - Trial {trialIndex}, " +
@@ -360,11 +364,7 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
     private string SaveCsv()
     {
-        string folder =
-            Path.Combine(
-                Application.persistentDataPath,
-                "ThrowTelemetry"
-            );
+        string folder = ThrowCsvStorage.TrialFolder(currentTrialId);
 
         Directory.CreateDirectory(folder);
 
@@ -461,7 +461,7 @@ public class ThrowTelemetryRecorder : MonoBehaviour
             ));
         }
 
-        File.WriteAllText(path, sb.ToString());
+        ThrowCsvStorage.WriteNew(path, sb.ToString());
         Debug.Log($"Telemetry saved to: {path}");
         double avgInterval =
             intervalCount > 0
