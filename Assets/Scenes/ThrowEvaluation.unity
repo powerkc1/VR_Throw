@@ -1106,6 +1106,7 @@ MonoBehaviour:
   visualizer: {fileID: 1971731473}
   evaluationCamera: {fileID: 444936237}
   userViewFieldOfView: 90
+  userViewLookDownDegrees: 12
   physicsEnvironment:
   - {fileID: 1402746707}
   - {fileID: 1613448981}

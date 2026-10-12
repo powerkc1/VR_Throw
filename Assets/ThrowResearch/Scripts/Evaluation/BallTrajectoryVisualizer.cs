@@ -19,6 +19,22 @@ public class BallTrajectoryVisualizer : MonoBehaviour
     private Renderer[] simulationRenderers = Array.Empty<Renderer>();
     private bool[] simulationRendererEnabled = Array.Empty<bool>();
     private bool simulationVisible;
+    private bool playbackEnabled;
+    private Plane impactFloor = new Plane(Vector3.up, Vector3.zero);
+
+    public void ConfigureImpactFloor(Transform floor)
+    {
+        impactFloor = new Plane(floor.up, floor.position);
+    }
+
+    public void SetPlaybackEnabled(bool enabled)
+    {
+        playbackEnabled = enabled;
+        foreach (string key in data.Keys) DrawPlaybackBall(key);
+    }
+
+    public static bool IsVisibleFlight(BallFlightSegment segment) =>
+        segment.Release.releaseEvent && segment.Impact.HasValue && !segment.EndedByRegrab;
 
     public void ConfigureSimulationBall(ThrowBall ball)
     {
@@ -72,14 +88,17 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             }
             line.sharedMaterial = lineMaterial != null ? lineMaterial : ownedMaterial;
             line.startColor = line.endColor = color;
-            list.Add(new SegmentView { root = root, line = line, release = Marker(root, color, "Release"), impact = Marker(root, color, "Impact") });
+            Color releaseColor = new Color(color.r * 0.4f, color.g * 0.4f, color.b * 0.4f, color.a);
+            var impact = Marker(root, color, "Impact");
+            impact.transform.localScale = playbackBallSize;
+            list.Add(new SegmentView { root = root, line = line, release = Marker(root, releaseColor, "Release"), impact = impact });
         }
         Draw(key);
     }
 
     private GameObject Marker(GameObject parent, Color color, string label)
     {
-        var marker = GameObject.CreatePrimitive(label == "Impact" ? PrimitiveType.Cube : PrimitiveType.Sphere);
+        var marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         marker.name = label;
         marker.transform.SetParent(parent.transform, false);
         marker.transform.localScale = Vector3.one * markerRadius * 2;
@@ -108,7 +127,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             var view = list[i];
             if (i >= trajectory.Segments.Count) { view.root.SetActive(false); continue; }
             var segment = trajectory.Segments[i];
-            bool visible = segment.Release.time <= visibleTime;
+            bool visible = IsVisibleFlight(segment) && segment.Release.time <= visibleTime;
             view.root.SetActive(visible);
             if (!visible) continue;
             int count = 0;
@@ -121,14 +140,18 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             view.release.transform.position = segment.Release.position;
             bool impact = segment.Impact.HasValue && segment.Impact.Value.time <= visibleTime;
             view.impact.SetActive(impact);
-            if (impact) view.impact.transform.position = segment.Impact.Value.impactPosition;
+            // Contact offsets can put telemetry slightly above the floor. Project only the
+            // display center onto the copied floor so exactly half the sphere is exposed.
+            if (impact) view.impact.transform.position = impactFloor.ClosestPointOnPlane(segment.Impact.Value.impactPosition);
         }
     }
 
     private void DrawPlaybackBall(string key)
     {
         GameObject display = playbackBalls[key];
-        if (double.IsInfinity(visibleTime) || (key == "Proposed" && simulationVisible)
+        int index = SampleIndex(data[key], visibleTime);
+        if (!playbackEnabled || double.IsInfinity(visibleTime) || (key == "Proposed" && simulationVisible)
+            || (index >= 0 && data[key].Samples[index].impactEvent)
             || !TryGetPlaybackPose(data[key], visibleTime, out Pose pose))
         {
             display.SetActive(false);
@@ -142,13 +165,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
     public static bool TryGetPlaybackPose(BallTrajectoryData trajectory, double time, out Pose pose)
     {
         pose = default;
-        int low = 0, high = trajectory.Samples.Count - 1, index = -1;
-        while (low <= high)
-        {
-            int middle = low + (high - low) / 2;
-            if (trajectory.Samples[middle].time <= time) { index = middle; low = middle + 1; }
-            else high = middle - 1;
-        }
+        int index = SampleIndex(trajectory, time);
         if (index < 0) return false;
         var current = trajectory.Samples[index];
         BallFlightSegment flight = null;
@@ -175,6 +192,18 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             }
         }
         return true;
+    }
+
+    private static int SampleIndex(BallTrajectoryData trajectory, double time)
+    {
+        int low = 0, high = trajectory.Samples.Count - 1, index = -1;
+        while (low <= high)
+        {
+            int middle = low + (high - low) / 2;
+            if (trajectory.Samples[middle].time <= time) { index = middle; low = middle + 1; }
+            else high = middle - 1;
+        }
+        return index;
     }
 
     private void OnDestroy()

@@ -48,6 +48,7 @@ public static class ThrowEvaluationPlayModeChecks
             Require(manager.visualizer.GetComponentsInChildren<LineRenderer>(true).Length == 2, "Baseline segment lines missing");
             ValidateCameraPresentation(manager);
             ValidateBallPlayback();
+            ValidateOutcomePresentation(manager);
 
             var recorder = manager.ballRecorder;
             recorder.BeginReplayTrial("synthetic_playmode_contract", Path.GetFullPath("Temp/EvaluationContractChecks"));
@@ -93,10 +94,26 @@ public static class ThrowEvaluationPlayModeChecks
         Require(manager.evaluationCamera == expectedCamera && expectedCamera.orthographic, "Side view did not resolve/apply camera immediately");
         var sidePosition = expectedCamera.transform.position;
         var sideRotation = expectedCamera.transform.rotation;
+        float sideSize = expectedCamera.orthographicSize;
+        manager.AdjustObservationZoom(-2);
+        Require(expectedCamera.orthographicSize > sideSize, "Side wheel zoom did not zoom out");
+        manager.AdjustObservationZoom(2);
         manager.SetViewMode(EvaluationViewMode.ElevatedDiagonal);
         Require(Vector3.Distance(sidePosition, expectedCamera.transform.position) > 1 && Quaternion.Angle(sideRotation, expectedCamera.transform.rotation) > 10, "Diagonal button did not change camera pose");
+        Vector3 diagonalPosition = expectedCamera.transform.position;
+        Quaternion diagonalRotation = expectedCamera.transform.rotation;
+        manager.AdjustObservationZoom(-2);
+        Require(Vector3.Dot(expectedCamera.transform.position - diagonalPosition, expectedCamera.transform.forward) < 0, "Diagonal zoom did not move away");
+        Require(Quaternion.Angle(diagonalRotation, expectedCamera.transform.rotation) < 0.01f, "Diagonal zoom changed view direction");
+        manager.AdjustObservationZoom(2);
         manager.SetViewMode(EvaluationViewMode.ApproximateUser);
-        Require(!expectedCamera.orthographic && Mathf.Approximately(expectedCamera.fieldOfView, manager.userViewFieldOfView), "User view did not apply wider perspective projection");
+        Require(!expectedCamera.orthographic && expectedCamera.fieldOfView >= manager.userViewFieldOfView && expectedCamera.fieldOfView <= 110, "User view did not apply bounded observation framing");
+        Require(Mathf.Abs(Vector3.Dot(expectedCamera.transform.right, Vector3.up)) < 0.0001f, "User camera horizon is tilted relative to floor");
+        var userPosition = expectedCamera.transform.position;
+        var userRotation = expectedCamera.transform.rotation;
+        float userFov = expectedCamera.fieldOfView;
+        manager.AdjustObservationZoom(-2);
+        Require(expectedCamera.transform.position == userPosition && expectedCamera.transform.rotation == userRotation && expectedCamera.fieldOfView == userFov, "User view must ignore wheel zoom");
         manager.SetViewMode(EvaluationViewMode.Side);
         Require(Vector3.Distance(sidePosition, expectedCamera.transform.position) < 0.001f && Quaternion.Angle(sideRotation, expectedCamera.transform.rotation) < 0.01f, "Returning to side view did not restore framing");
         for (int i = 0; i < environmentPoses.Length; i++)
@@ -131,6 +148,32 @@ public static class ThrowEvaluationPlayModeChecks
         Require(BallTrajectoryVisualizer.TryGetPlaybackPose(trajectory, 7, out var impact) && impact.position.x == 52, "Impact ball pose missing");
         Require(!BallTrajectoryVisualizer.TryGetPlaybackPose(trajectory, 8, out _), "Idle unheld ball after impact must be hidden");
         Require(trajectory.Segments.Count == 2 && trajectory.Segments[0].EndedByRegrab, "Playback changed flight segmentation");
+    }
+
+    public static void ValidateOutcomePresentation(ThrowEvaluationManager manager)
+    {
+        manager.ShowAll();
+        var visualizer = manager.visualizer;
+        Require(visualizer.GetComponentsInChildren<LineRenderer>().Length == 1, "Regrab/incomplete flights should not be drawn");
+        Transform release = visualizer.GetComponentsInChildren<Transform>().Single(t => t.name == "Release");
+        Transform impact = visualizer.GetComponentsInChildren<Transform>().Single(t => t.name == "Impact");
+        Color color = release.GetComponent<Renderer>().sharedMaterial.color;
+        Require(color.g < visualizer.baselineColor.g && color.b < visualizer.baselineColor.b, "Release marker is not darker");
+        float diameter = manager.ball.GetComponent<SphereCollider>().radius * 2 * manager.ball.transform.lossyScale.x;
+        Require(Mathf.Abs(impact.lossyScale.x - diameter) < 0.0001f, "Impact sphere size differs from ball");
+        var floor = manager.physicsEnvironment.Single(e => e.GetComponent<MeshCollider>() != null && e.layer == LayerMask.NameToLayer("Floor"));
+        var floorPlane = new Plane(floor.transform.up, floor.transform.position);
+        Require(impact.position == floorPlane.ClosestPointOnPlane(manager.Baseline.Segments[1].Impact.Value.impactPosition), "Impact sphere not half buried at floor contact");
+        Require(impact.GetComponent<Collider>() == null || !impact.GetComponent<Collider>().enabled, "Impact marker influences physics");
+        Transform playback = visualizer.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Baseline Playback Ball");
+        Require(!playback.gameObject.activeInHierarchy, "Ball visible outside playback");
+        manager.PlaybackResults();
+        visualizer.SetVisibleTime(manager.Baseline.Segments[1].Release.time);
+        Require(playback.gameObject.activeInHierarchy, "Playback ball missing during flight");
+        visualizer.SetVisibleTime(manager.Baseline.Segments[1].Impact.Value.time);
+        Require(!playback.gameObject.activeInHierarchy, "Full playback ball obscures impact hemisphere");
+        manager.ShowAll();
+        Require(manager.ball.GetComponentsInChildren<Renderer>().All(r => !r.enabled), "Simulation ball must stay hidden");
     }
 
     private static void Complete(Exception failure)

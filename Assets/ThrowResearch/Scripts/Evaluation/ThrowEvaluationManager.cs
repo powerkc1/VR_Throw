@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.InputSystem;
 
 public enum EvaluationViewMode { Side, ElevatedDiagonal, ApproximateUser }
 
@@ -19,6 +20,8 @@ public class ThrowEvaluationManager : MonoBehaviour
     public Camera evaluationCamera;
     public EvaluationViewMode viewMode = EvaluationViewMode.Side;
     [Range(60, 110)] public float userViewFieldOfView = 90;
+    [Tooltip("관찰용 사용자 시점을 기록된 방향 또는 임시 방향보다 아래로 기울입니다. 실제 HMD 방향 복원이 아닙니다.")]
+    [Range(0, 30)] public float userViewLookDownDegrees = 12;
     [Tooltip("Capture collision environment copied without changing colliders/materials/layers.")]
     public GameObject[] physicsEnvironment;
     public string controllerCsvPath = "Assets/ThrowResearch/ThrowData/Test/20261005_215221_908_trial_001_controller.csv";
@@ -50,10 +53,15 @@ public class ThrowEvaluationManager : MonoBehaviour
     private float lastViewAspect = -1;
     private Font koreanUiFont;
     private Pose? observerHeadPose;
+    private Vector3 initialBallObservationPosition;
+    private Bounds userObservationBounds;
+    private bool hasUserObservationBounds;
     private EvaluationViewMode lastAppliedViewMode = (EvaluationViewMode)(-1);
+    private float sideZoom = 1, diagonalZoom = 1;
 
     private void Awake()
     {
+        initialBallObservationPosition = ball.transform.position;
         captureStep = Time.fixedDeltaTime;
         // Isolate copied dynamic objects before the default scene can advance them.
         simulationScene = SceneManager.CreateScene("Evaluation Physics", new CreateSceneParameters(LocalPhysicsMode.Physics3D));
@@ -70,6 +78,9 @@ public class ThrowEvaluationManager : MonoBehaviour
         for (int i = 0; i < environmentBodies.Length; i++)
             environmentPoses[i] = new Pose(environmentBodies[i].position, environmentBodies[i].rotation);
         visualizer.ConfigureSimulationBall(ball);
+        foreach (var environment in physicsEnvironment)
+            if (environment.GetComponent<MeshCollider>() != null && environment.layer == LayerMask.NameToLayer("Floor"))
+                visualizer.ConfigureImpactFloor(environment.transform);
     }
 
     private void Start()
@@ -85,9 +96,13 @@ public class ThrowEvaluationManager : MonoBehaviour
         {
             ValidateTrialPair();
             Baseline = ballLoader.Load(Path.GetFullPath(baselineCsvPath));
+            resultPlayback = false;
+            visualizer.SetPlaybackEnabled(false);
             visualizer.SetTrajectory("Baseline", Baseline);
             visualizer.SetVisibleTime(double.PositiveInfinity);
-            Status = $"Baseline을 불러왔습니다. 놓은 이후의 구간 {Baseline.Segments.Count}개입니다. Proposed에는 시작 시간과 잡고 있는 공의 위치·회전 정보가 필요합니다.";
+            int completed = 0;
+            foreach (var segment in Baseline.Segments) if (BallTrajectoryVisualizer.IsVisibleFlight(segment)) completed++;
+            Status = $"Baseline을 불러왔습니다. Release→impact 구간 {completed}개를 표시합니다. Proposed에는 시작 시간과 잡고 있는 공의 위치·회전 정보가 필요합니다.";
             RefreshObservationBounds();
             LoadObserverHeadPose();
         }
@@ -141,7 +156,8 @@ public class ThrowEvaluationManager : MonoBehaviour
             released = false;
             resultPlayback = false;
             Running = true;
-            visualizer.SetSimulationVisible(true);
+            visualizer.SetPlaybackEnabled(false);
+            visualizer.SetSimulationVisible(false);
             Status = "Controller CSV를 시간 순서대로 입력하는 중입니다.";
             ProcessUntil(cursor);
         }
@@ -251,13 +267,21 @@ public class ThrowEvaluationManager : MonoBehaviour
         if (Running || Baseline == null) return;
         cursor = Baseline.Samples[0].time;
         resultPlayback = true;
+        visualizer.SetPlaybackEnabled(true);
         visualizer.SetVisibleTime(cursor);
+    }
+
+    public void ShowAll()
+    {
+        resultPlayback = false;
+        visualizer.SetPlaybackEnabled(false);
+        visualizer.SetVisibleTime(double.PositiveInfinity);
     }
 
     private void Fail(Exception error)
     {
         Running = resultPlayback = false;
-        if (visualizer != null) visualizer.SetSimulationVisible(false);
+        if (visualizer != null) { visualizer.SetSimulationVisible(false); visualizer.SetPlaybackEnabled(false); }
         algorithm?.EndThrow();
         if (history != null) history.End();
         if (ballRecorder != null) ballRecorder.CancelReplayTrial();
@@ -268,6 +292,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void OnDisable()
     {
         Running = resultPlayback = false;
+        if (visualizer != null) visualizer.SetPlaybackEnabled(false);
         algorithm?.EndThrow();
         if (history != null) history.End();
         if (ballRecorder != null) ballRecorder.CancelReplayTrial();
@@ -276,6 +301,27 @@ public class ThrowEvaluationManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        UpdateObservationCamera();
+        var mouse = Mouse.current;
+        if (mouse != null && evaluationCamera != null && evaluationCamera.pixelRect.Contains(mouse.position.ReadValue()))
+        {
+            float wheel = mouse.scroll.ReadValue().y;
+            // Current Input System normally already reports wheel steps as +/-1.
+            if (InputSystem.settings.scrollDeltaBehavior == InputSettings.ScrollDeltaBehavior.KeepPlatformSpecificInputRange
+                && (Application.platform == RuntimePlatform.WindowsEditor || Application.platform == RuntimePlatform.WindowsPlayer))
+                wheel /= 120f;
+            if (wheel != 0) AdjustObservationZoom(wheel);
+        }
+    }
+
+    // Positive wheel steps zoom in. Each observation mode retains its own zoom.
+    public void AdjustObservationZoom(float wheelSteps)
+    {
+        if (viewMode == EvaluationViewMode.ApproximateUser || !float.IsFinite(wheelSteps)) return;
+        float factor = Mathf.Exp(-wheelSteps * 0.3f);
+        if (viewMode == EvaluationViewMode.Side) sideZoom = Mathf.Clamp(sideZoom * factor, 0.3f, 8f);
+        else diagonalZoom = Mathf.Clamp(diagonalZoom * factor, 0.3f, 8f);
+        lastViewAspect = -1;
         UpdateObservationCamera();
     }
 
@@ -325,17 +371,13 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void LoadObserverHeadPose()
     {
         observerHeadPose = null;
+        RefreshUserObservationBounds();
         // Camera-only snapshot. Never passed to the throw algorithm or its history.
         try
         {
             var preview = controllerLoader.LoadPath(Path.GetFullPath(controllerCsvPath));
-            double time = Baseline.Segments.Count > 0 ? Baseline.Segments[Baseline.Segments.Count - 1].Release.time : preview.Samples[0].time;
+            // A fixed observation point from the start of the Controller recording.
             ThrowSample sample = preview.Samples[0];
-            foreach (var row in preview.Samples)
-            {
-                if (row.time > time) break;
-                sample = row;
-            }
             float norm = sample.headWorldRotation.x * sample.headWorldRotation.x + sample.headWorldRotation.y * sample.headWorldRotation.y + sample.headWorldRotation.z * sample.headWorldRotation.z + sample.headWorldRotation.w * sample.headWorldRotation.w;
             if (sample.headWorldPosition.sqrMagnitude > 0.0001f && Mathf.Abs(norm - 1) < 0.01f)
                 observerHeadPose = new Pose(sample.headWorldPosition, sample.headWorldRotation);
@@ -350,12 +392,21 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void ApplyObservationView(float aspect)
     {
         if (viewMode == EvaluationViewMode.Side)
+        {
             FrameSideCamera(evaluationCamera, observationBounds, observationDirection, aspect);
+            evaluationCamera.orthographicSize *= sideZoom;
+        }
         else if (viewMode == EvaluationViewMode.ElevatedDiagonal)
         {
             // Preserve the original Evaluation Camera viewing direction (2, 3, -7 preset).
             Quaternion rotation = new Quaternion(0.15494533f, -0.31551343f, 0.05230139f, 0.93472344f).normalized;
             FramePerspectiveCamera(evaluationCamera, observationBounds, rotation, aspect);
+            // Screen-right translation, followed by a small forward move.
+            evaluationCamera.transform.position += evaluationCamera.transform.right * 0.20f
+                + evaluationCamera.transform.forward * 0.12f;
+            float distance = Vector3.Dot(observationBounds.center - evaluationCamera.transform.position, evaluationCamera.transform.forward);
+            evaluationCamera.transform.position -= evaluationCamera.transform.forward * distance * (diagonalZoom - 1);
+            evaluationCamera.farClipPlane = Mathf.Max(100, distance * diagonalZoom + observationBounds.size.magnitude);
         }
         else
         {
@@ -363,19 +414,72 @@ public class ThrowEvaluationManager : MonoBehaviour
             if (observerHeadPose.HasValue) pose = observerHeadPose.Value;
             else
             {
-                Vector3 release = Baseline != null && Baseline.Segments.Count > 0
-                    ? Baseline.Segments[Baseline.Segments.Count - 1].Release.position
-                    : observationBounds.center;
-                pose = new Pose(release - observationDirection * 0.65f + Vector3.up * 0.35f,
+                // Without HMD evidence, observe the initial ball/rest area above the Cube.
+                pose = new Pose(initialBallObservationPosition - observationDirection * 0.65f + Vector3.up * 0.35f,
                     Quaternion.LookRotation(observationDirection + Vector3.down * 0.15f, Vector3.up));
             }
-            evaluationCamera.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            // Preserve recorded heading/pitch while removing HMD roll relative to the floor.
+            Vector3 forward = pose.rotation * Vector3.forward;
+            if (Vector3.Cross(forward, Vector3.up).sqrMagnitude < 0.0001f)
+                forward = observationDirection;
+            Quaternion levelRotation = Quaternion.LookRotation(forward, Vector3.up);
+            evaluationCamera.transform.SetPositionAndRotation(pose.position,
+                levelRotation * Quaternion.Euler(userViewLookDownDegrees, 0, 0));
             evaluationCamera.transform.localScale = Vector3.one;
             evaluationCamera.orthographic = false;
             evaluationCamera.fieldOfView = userViewFieldOfView;
             evaluationCamera.nearClipPlane = 0.03f;
             evaluationCamera.farClipPlane = 100;
+            FitUserObservation(aspect);
         }
+    }
+
+    private void RefreshUserObservationBounds()
+    {
+        userObservationBounds = new Bounds(initialBallObservationPosition, Vector3.one * 0.15f);
+        foreach (var environment in physicsEnvironment)
+        {
+            if (environment.GetComponent<MeshCollider>() != null) continue;
+            foreach (var renderer in environment.GetComponentsInChildren<Renderer>()) userObservationBounds.Encapsulate(renderer.bounds);
+        }
+        if (Baseline != null)
+            foreach (var segment in Baseline.Segments)
+                userObservationBounds.Encapsulate(new Bounds(segment.Release.position, Vector3.one * 0.15f));
+        // Snapshot only: playback and simulation must not move the user camera.
+        hasUserObservationBounds = true;
+    }
+
+    private void FitUserObservation(float aspect)
+    {
+        if (!hasUserObservationBounds) RefreshUserObservationBounds();
+        float minAngle = 90, maxAngle = -90;
+        for (int x = -1; x <= 1; x += 2)
+        for (int y = -1; y <= 1; y += 2)
+        for (int z = -1; z <= 1; z += 2)
+        {
+            Vector3 point = userObservationBounds.center + Vector3.Scale(userObservationBounds.extents, new Vector3(x, y, z));
+            Vector3 local = evaluationCamera.transform.InverseTransformPoint(point);
+            float angle = Mathf.Atan2(local.y, local.z) * Mathf.Rad2Deg;
+            minAngle = Mathf.Min(minAngle, angle);
+            maxAngle = Mathf.Max(maxAngle, angle);
+        }
+        float halfView = Mathf.Max(userViewFieldOfView * 0.5f, (maxAngle - minAngle) * 0.5f + 3);
+        float lower = -halfView + 3 - minAngle;
+        float upper = halfView - 3 - maxAngle;
+        float pitch = Mathf.Clamp(0, lower, upper);
+        evaluationCamera.transform.rotation *= Quaternion.Euler(pitch, 0, 0);
+        float requiredTangent = Mathf.Tan(userViewFieldOfView * Mathf.Deg2Rad * 0.5f);
+        for (int x = -1; x <= 1; x += 2)
+        for (int y = -1; y <= 1; y += 2)
+        for (int z = -1; z <= 1; z += 2)
+        {
+            Vector3 point = userObservationBounds.center + Vector3.Scale(userObservationBounds.extents, new Vector3(x, y, z));
+            Vector3 local = evaluationCamera.transform.InverseTransformPoint(point);
+            if (local.z <= evaluationCamera.nearClipPlane) continue;
+            requiredTangent = Mathf.Max(requiredTangent, Mathf.Abs(local.y) / local.z * 1.05f,
+                Mathf.Abs(local.x) / (local.z * Mathf.Max(0.1f, aspect)) * 1.05f);
+        }
+        evaluationCamera.fieldOfView = Mathf.Clamp(2 * Mathf.Atan(requiredTangent) * Mathf.Rad2Deg, userViewFieldOfView, 110);
     }
 
     private void RefreshObservationBounds()
@@ -415,13 +519,15 @@ public class ThrowEvaluationManager : MonoBehaviour
     {
         Vector3 direction = Vector3.ProjectOnPlane(travelDirection, Vector3.up);
         if (direction.sqrMagnitude < 0.0001f) direction = Vector3.back;
-        Vector3 side = Vector3.Cross(Vector3.up, direction.normalized);
-        FrameOrthographicCamera(camera, bounds, side, aspect);
+        Vector3 side = -Vector3.Cross(Vector3.up, direction.normalized);
+        Vector3 offset = side * Mathf.Cos(8 * Mathf.Deg2Rad) - direction.normalized * Mathf.Sin(8 * Mathf.Deg2Rad)
+            + Vector3.up * Mathf.Tan(3 * Mathf.Deg2Rad);
+        FrameOrthographicCamera(camera, bounds, offset, aspect);
     }
 
     private static void FrameOrthographicCamera(Camera camera, Bounds bounds, Vector3 cameraOffset, float aspect)
     {
-        camera.transform.SetPositionAndRotation(bounds.center + cameraOffset.normalized * 10f, Quaternion.LookRotation(-cameraOffset.normalized, Vector3.up));
+        camera.transform.SetPositionAndRotation(bounds.center + cameraOffset.normalized * 9f, Quaternion.LookRotation(-cameraOffset.normalized, Vector3.up));
         camera.transform.localScale = Vector3.one;
         camera.orthographic = true;
         camera.nearClipPlane = 0.1f;
@@ -435,7 +541,7 @@ public class ThrowEvaluationManager : MonoBehaviour
             halfWidth = Mathf.Max(halfWidth, Mathf.Abs(Vector3.Dot(offset, camera.transform.right)));
             halfHeight = Mathf.Max(halfHeight, Mathf.Abs(Vector3.Dot(offset, camera.transform.up)));
         }
-        camera.orthographicSize = Mathf.Max(0.6f, halfHeight, halfWidth / Mathf.Max(0.1f, aspect)) * 1.18f + 0.1f;
+        camera.orthographicSize = Mathf.Max(0.6f, halfHeight, halfWidth / Mathf.Max(0.1f, aspect)) * 1.12f + 0.1f;
     }
 
     private static void FramePerspectiveCamera(Camera camera, Bounds bounds, Quaternion rotation, float aspect)
@@ -454,7 +560,7 @@ public class ThrowEvaluationManager : MonoBehaviour
             distance = Mathf.Max(distance, Mathf.Abs(local.y) / tanVertical - local.z,
                 Mathf.Abs(local.x) / (tanVertical * Mathf.Max(0.1f, aspect)) - local.z);
         }
-        camera.transform.SetPositionAndRotation(bounds.center - rotation * Vector3.forward * (distance * 1.18f + 0.2f), rotation);
+        camera.transform.SetPositionAndRotation(bounds.center - rotation * Vector3.forward * (distance * 1.02f + 0.2f), rotation);
         camera.transform.localScale = Vector3.one;
     }
 
@@ -526,7 +632,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         string viewName = viewMode == EvaluationViewMode.Side ? "측면" : viewMode == EvaluationViewMode.ElevatedDiagonal ? "대각선 위" : "사용자 시점 (임시 고정)";
         GUI.Label(new Rect(panel.x + padding, panel.y + 8 * scale, width, 28 * scale), "투척 결과 비교 · " + viewName, title);
         bool compact = Screen.width < 640;
-        GUI.Label(new Rect(panel.x + padding, panel.y + 38 * scale, width, (compact ? 40 : 28) * scale), "Baseline: 청록색 · Proposed: 주황색  |  구: 놓은 위치 · 작은 큐브: 충돌 위치", label);
+        GUI.Label(new Rect(panel.x + padding, panel.y + 38 * scale, width, (compact ? 40 : 28) * scale), "Baseline: 청록색 · Proposed: 주황색  |  어두운 구: release · 반 구: impact", label);
         string status = resultPlayback && Baseline != null
             ? $"공과 궤적을 재생 중입니다. 녹화 시작부터 {Math.Max(0, cursor - Baseline.Samples[0].time):F1}초 경과했습니다. 잡기 전 공은 숨기고, 잡힌 상태와 비행은 Ball CSV를 따라 표시합니다."
             : Status;
@@ -536,13 +642,13 @@ public class ThrowEvaluationManager : MonoBehaviour
         if (GUI.Button(buttons[0], new GUIContent("Load Baseline", "Load Baseline: Capture에서 기록한 Ball CSV를 불러와 전체 경로를 표시합니다."), button)) LoadBaseline();
         if (GUI.Button(buttons[1], new GUIContent("Run Proposed", "Run Proposed: Controller 기록을 기존 알고리즘에 입력해 새 투척을 계산하고 CSV로 저장합니다."), button)) RunProposed();
         if (GUI.Button(buttons[2], new GUIContent("Playback Results", "Playback Results: Ball CSV의 공 위치·회전과 비행 궤적을 시간 순서대로 재생합니다. 새 투척을 계산하지 않습니다."), button)) PlaybackResults();
-        if (GUI.Button(buttons[3], new GUIContent("Show All", "Show All: 재생 시간에 관계없이 기록된 전체 경로와 위치 표시를 보여 줍니다."), button)) { resultPlayback = false; visualizer.SetVisibleTime(double.PositiveInfinity); }
+        if (GUI.Button(buttons[3], new GUIContent("Show All", "Show All: Release→impact 경로와 표시만 보여 줍니다. 움직이는 공은 숨깁니다."), button)) ShowAll();
         GUI.enabled = true;
         GUI.Box(CameraPanelRect(Screen.width, Screen.height), GUIContent.none);
         Rect[] cameraButtons = CameraButtonRects(Screen.width, Screen.height);
         string[] cameraNames = { "측면", "대각선 위", "사용자 시점 (임시)" };
-        string[] cameraHints = { "측면: 공의 높이 변화와 비행 거리를 옆에서 관찰합니다.", "대각선 위: 궤적과 받침대·바닥의 공간 관계를 위쪽 사선에서 관찰합니다.",
-            observerHeadPose.HasValue ? "사용자 시점: CSV의 마지막 놓기 직전 HMD 위치·방향을 참고한 고정 화면입니다. 머리 움직임을 재생하지 않습니다." : "사용자 시점: 놓은 위치 뒤쪽의 대략적인 고정 화면입니다. 실제 사용자 pose를 복원한 결과가 아닙니다." };
+        string[] cameraHints = { "측면: 관찰 화면 위에서 마우스 휠로 확대·축소합니다.", "대각선 위: 관찰 화면 위에서 마우스 휠로 확대·축소합니다.",
+            observerHeadPose.HasValue ? "사용자 시점: Controller CSV 시작의 HMD 위치에서 Cube·초기 공·발사 위치를 보는 고정 관찰 화면입니다. 머리 움직임을 재생하지 않습니다." : "사용자 시점: 초기 공·Cube 뒤쪽에서 아래를 보는 임시 고정 화면입니다. 실제 사용자 pose를 복원한 결과가 아닙니다." };
         Color originalButtonColor = GUI.backgroundColor;
         for (int i = 0; i < cameraButtons.Length; i++)
         {
