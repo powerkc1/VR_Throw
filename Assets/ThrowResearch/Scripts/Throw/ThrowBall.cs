@@ -12,6 +12,11 @@ public class ThrowBall : MonoBehaviour
 
     private XRGrabInteractable grabInteractable;
 
+    [Header("Canceled C Throw Return Point")]
+    [SerializeField] private Transform cancelReturnAnchor;
+    private Vector3 initialRestPosition;
+    private Quaternion initialRestRotation;
+
 
     public Rigidbody Rigidbody =>
         rb;
@@ -31,13 +36,15 @@ public class ThrowBall : MonoBehaviour
 
         grabInteractable =
             GetComponent<XRGrabInteractable>();
+        initialRestPosition = transform.position;
+        initialRestRotation = transform.rotation;
     }
 
 
     /// <summary>
-    /// ¿ì¸® ½Ã½ºÅÛÀÌ GrabÀ» °ü¸®ÇÏ´Â µ¿¾È
-    /// ¿¹»óÄ¡ ¸øÇÑ SelectExit°¡ ¹ß»ıÇØµµ
-    /// ÀÚµ¿ ThrowÇÏÁö ¾Êµµ·Ï ±âº»°ª OFF.
+    /// ìš°ë¦¬ ì‹œìŠ¤í…œì´ Grabì„ ê´€ë¦¬í•˜ëŠ” ë™ì•ˆ
+    /// ì˜ˆìƒì¹˜ ëª»í•œ SelectExitê°€ ë°œìƒí•´ë„
+    /// ìë™ Throwí•˜ì§€ ì•Šë„ë¡ ê¸°ë³¸ê°’ OFF.
     /// </summary>
     public void PrepareManagedGrab()
     {
@@ -73,6 +80,32 @@ public class ThrowBall : MonoBehaviour
     }
 
 
+    /// <summary>
+    /// Cancel a managed throw (C calculation failure). No arbitrary throw velocity.
+    /// Detach without XRI's auto-throw, then return to the designated rest pose.
+    /// The optional anchor can be placed above a basket/pedestal in the scene.
+    /// </summary>
+    public void CancelManagedGrab(XRBaseInteractor interactor)
+    {
+        grabInteractable.throwOnDetach = false;
+        interactor.EndManualInteraction();
+        StartCoroutine(ReturnAfterDetach());
+    }
+
+    private IEnumerator ReturnAfterDetach()
+    {
+        yield return new WaitForEndOfFrame();
+        Vector3 homePos = cancelReturnAnchor != null ? cancelReturnAnchor.position : initialRestPosition;
+        Quaternion homeRot = cancelReturnAnchor != null ? cancelReturnAnchor.rotation : initialRestRotation;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.position = homePos;
+        rb.rotation = homeRot;
+        transform.SetPositionAndRotation(homePos, homeRot);
+        rb.Sleep();
+        Physics.SyncTransforms();
+    }
+
     // ===============================================
     // Baseline
     // ===============================================
@@ -80,8 +113,8 @@ public class ThrowBall : MonoBehaviour
     private void ExecuteXriNative(
         XRBaseInteractor interactor)
     {
-        // XRI°¡ ÀÚ½ÅÀÇ smoothing / velocity
-        // °è»ê °á°ú¸¦ Rigidbody¿¡ Àû¿ëÇÏµµ·Ï Çã¿ë.
+        // XRIê°€ ìì‹ ì˜ smoothing / velocity
+        // ê³„ì‚° ê²°ê³¼ë¥¼ Rigidbodyì— ì ìš©í•˜ë„ë¡ í—ˆìš©.
         grabInteractable.throwOnDetach =
             true;
 
@@ -97,17 +130,17 @@ public class ThrowBall : MonoBehaviour
         XRBaseInteractor interactor,
         ThrowState state)
     {
-        // XRI velocity Àû¿ë ±İÁö
+        // XRI velocity ì ìš© ê¸ˆì§€
         grabInteractable.throwOnDetach =
             false;
 
 
-        // ¸ÕÀú XRI ¼±ÅÃ Á¾·á
+        // ë¨¼ì € XRI ì„ íƒ ì¢…ë£Œ
         interactor.EndManualInteraction();
 
 
-        // XRI Drop/Detach Ã³¸®°¡ ¿ÏÀüÈ÷ ³¡³­ µÚ
-        // SAME Rigidbody¿¡ º¸Á¤ »óÅÂ Àû¿ë.
+        // XRI Drop/Detach ì²˜ë¦¬ê°€ ì™„ì „íˆ ëë‚œ ë’¤
+        // SAME Rigidbodyì— ë³´ì • ìƒíƒœ ì ìš©.
         StartCoroutine(
             ApplyOverrideAfterDetach(
                 state
@@ -119,8 +152,8 @@ public class ThrowBall : MonoBehaviour
     private IEnumerator ApplyOverrideAfterDetach(
         ThrowState state)
     {
-        // XRI´Â Select Exit µÚ Detach ¸¶¹«¸® ÀÛ¾÷À»
-        // ÇÁ·¹ÀÓ ÈÄ¹İ¿¡ Ã³¸®ÇÒ ¼ö ÀÖÀ¸¹Ç·Î ±× ÀÌÈÄ Àû¿ë.
+        // XRIëŠ” Select Exit ë’¤ Detach ë§ˆë¬´ë¦¬ ì‘ì—…ì„
+        // í”„ë ˆì„ í›„ë°˜ì— ì²˜ë¦¬í•  ìˆ˜ ìˆìœ¼ë¯€ë¡œ ê·¸ ì´í›„ ì ìš©.
         yield return new WaitForEndOfFrame();
         ApplyState(state);
     }
@@ -168,7 +201,7 @@ public class ThrowBall : MonoBehaviour
         rb.WakeUp();
 
 
-        // TeleportµÈ Collider Transform µ¿±âÈ­
+        // Teleportëœ Collider Transform ë™ê¸°í™”
         Physics.SyncTransforms();
     }
 }

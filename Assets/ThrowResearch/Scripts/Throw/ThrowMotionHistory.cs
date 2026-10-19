@@ -18,7 +18,7 @@ public struct ThrowMotionSample
     public Vector3 handAngularVelocity;
 
 
-    // ½ÇÁ¦ ÀâÇô ÀÖ´Â Ball À§Ä¡
+    // ì‹¤ì œ ìž¡í˜€ ìžˆëŠ” Ball ìœ„ì¹˜
     public Vector3 ballPosition;
     public Quaternion ballRotation;
 
@@ -53,6 +53,9 @@ public class ThrowMotionHistory : MonoBehaviour
     [SerializeField]
     private float historySeconds = 0.35f;
 
+
+    private float sessionHistorySeconds;
+    private double pinnedFromTime = double.NaN;
 
     private readonly List<ThrowMotionSample> samples =
         new List<ThrowMotionSample>();
@@ -90,6 +93,8 @@ public class ThrowMotionHistory : MonoBehaviour
     public void Begin(ThrowBall ball)
     {
         samples.Clear();
+        sessionHistorySeconds = Mathf.Max(0.05f, historySeconds);
+        pinnedFromTime = double.NaN;
         replayActive = false;
 
         currentBall = ball;
@@ -110,6 +115,8 @@ public class ThrowMotionHistory : MonoBehaviour
     public void BeginReplay()
     {
         samples.Clear();
+        sessionHistorySeconds = Mathf.Max(0.05f, historySeconds);
+        pinnedFromTime = double.NaN;
         currentBall = null;
         hasPrevious = false;
         replayActive = true;
@@ -125,10 +132,32 @@ public class ThrowMotionHistory : MonoBehaviour
         AppendSample(sample);
     }
 
+    public void EnsureMinimumHistorySeconds(float minimumSeconds)
+    {
+        if (float.IsNaN(minimumSeconds) || float.IsInfinity(minimumSeconds)) return;
+        sessionHistorySeconds = Mathf.Max(sessionHistorySeconds,
+            Mathf.Max(historySeconds, minimumSeconds));
+    }
+
+    // Once either button has crossed release threshold, preserve the currently
+    // available samples until the attempt finishes (including post-release frames).
+    public void PinCurrentHistory()
+    {
+        if (samples.Count > 0 && double.IsNaN(pinnedFromTime))
+            pinnedFromTime = samples[0].time;
+    }
+
+    public void UnpinCurrentHistory()
+    {
+        pinnedFromTime = double.NaN;
+    }
+
     private void AppendSample(ThrowMotionSample sample)
     {
         samples.Add(sample);
-        double cutoff = sample.time - historySeconds;
+        double cutoff = sample.time - Mathf.Max(historySeconds, sessionHistorySeconds);
+        if (!double.IsNaN(pinnedFromTime))
+            cutoff = Math.Min(cutoff, pinnedFromTime);
         while (samples.Count > 0 && samples[0].time < cutoff)
             samples.RemoveAt(0);
     }
@@ -292,6 +321,8 @@ public class ThrowMotionHistory : MonoBehaviour
         replayActive = false;
         currentBall = null;
         hasPrevious = false;
+        pinnedFromTime = double.NaN;
+        sessionHistorySeconds = Mathf.Max(0.05f, historySeconds);
     }
 
 

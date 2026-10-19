@@ -86,7 +86,7 @@ public class ThrowController : MonoBehaviour
         {
             Debug.LogError(
                 "[ThrowController] " +
-                "Grab Policy°¡ IGrabPolicy¸¦ ±¸ÇöÇÏÁö ¾Ê½À´Ï´Ù."
+                "Grab Policyê°€ IGrabPolicyë¥¼ êµ¬í˜„í•˜ì§€ ì•ŠìŠµë‹ˆë‹¤."
             );
         }
 
@@ -95,7 +95,7 @@ public class ThrowController : MonoBehaviour
         {
             Debug.LogError(
                 "[ThrowController] " +
-                "Baseline AlgorithmÀÌ ¾ø½À´Ï´Ù."
+                "Baseline Algorithmì´ ì—†ìŠµë‹ˆë‹¤."
             );
         }
 
@@ -104,13 +104,13 @@ public class ThrowController : MonoBehaviour
         {
             Debug.LogWarning(
                 "[ThrowController] " +
-                "Proposed AlgorithmÀÌ ¾ø½À´Ï´Ù."
+                "Proposed Algorithmì´ ì—†ìŠµë‹ˆë‹¤."
             );
         }
 
 
         // -----------------------------------------
-        // XRI ÀÚµ¿ Select ¿ÏÀüÈ÷ Â÷´Ü
+        // XRI ìë™ Select ì™„ì „íˆ ì°¨ë‹¨
         // -----------------------------------------
 
         if (interactor != null)
@@ -151,7 +151,7 @@ public class ThrowController : MonoBehaviour
 
     private void OnDestroy()
     {
-        // Editor Á¾·á ½Ã ¿ø»óº¹±¸
+        // Editor ì¢…ë£Œ ì‹œ ì›ìƒë³µêµ¬
         if (interactor != null)
         {
             interactor
@@ -204,16 +204,21 @@ public class ThrowController : MonoBehaviour
                 motionHistory,
                 out ThrowDecision decision))
         {
-            // ¾Ë°í¸®Áò: ¾ÆÁ÷ ³õÁö ¸¶¶ó
+            // ì•Œê³ ë¦¬ì¦˜: ì•„ì§ ë†“ì§€ ë§ˆë¼
             return;
         }
 
 
-        // ¾Ë°í¸®ÁòÀÌ "Áö±İ ´øÁ®¶ó" ÆÇ´Ü
-        ball.ExecuteThrow(
-            interactor,
-            decision
-        );
+        // ì•Œê³ ë¦¬ì¦˜ì´ "ì§€ê¸ˆ ë˜ì ¸ë¼" íŒë‹¨
+        // Algorithm C can finish with a cancellation rather than a throw.
+        if (decision.executionType == ThrowExecutionType.Cancel)
+        {
+            ball.CancelManagedGrab(interactor);
+        }
+        else
+        {
+            ball.ExecuteThrow(interactor, decision);
+        }
 
 
         algorithm.EndThrow();
@@ -233,7 +238,7 @@ public class ThrowController : MonoBehaviour
         }
 
 
-        // °øÀÌ ½ÇÁ¦ Hover ´ë»óÀÎÁö È®ÀÎ
+        // ê³µì´ ì‹¤ì œ Hover ëŒ€ìƒì¸ì§€ í™•ì¸
         if (!interactor.IsHovering(
                 ball.GrabInteractable))
         {
@@ -244,7 +249,7 @@ public class ThrowController : MonoBehaviour
         ball.PrepareManagedGrab();
 
 
-        // XRI ÀÚÃ¼ Attach/Follow ±â´ÉÀº ±×´ë·Î »ç¿ë
+        // XRI ìì²´ Attach/Follow ê¸°ëŠ¥ì€ ê·¸ëŒ€ë¡œ ì‚¬ìš©
         interactor.StartManualInteraction(
             (IXRSelectInteractable)ball.GrabInteractable
         );
@@ -254,7 +259,7 @@ public class ThrowController : MonoBehaviour
         //{
         //    Debug.LogWarning(
         //        "[ThrowController] " +
-        //        "Manual Grab ½ÇÆĞ."
+        //        "Manual Grab ì‹¤íŒ¨."
         //    );
 
         //    return;
@@ -284,7 +289,7 @@ public class ThrowController : MonoBehaviour
         {
             Debug.LogWarning(
                 "[ThrowController] " +
-                "BallÀ» ÀâÀº Áß¿¡´Â Mode º¯°æ ºÒ°¡."
+                "Ballì„ ì¡ì€ ì¤‘ì—ëŠ” Mode ë³€ê²½ ë¶ˆê°€."
             );
 
             return;
@@ -306,6 +311,11 @@ public class ThrowController : MonoBehaviour
 
         IThrowAlgorithm algorithm =
             ActiveAlgorithm;
+
+        // Apply only for algorithms that request longer sample retention.
+        IThrowHistoryRequirement requirement = algorithm as IThrowHistoryRequirement;
+        if (requirement != null)
+            motionHistory.EnsureMinimumHistorySeconds(requirement.RequiredHistorySeconds);
 
         algorithm?.BeginThrow();
     }
