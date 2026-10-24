@@ -1003,9 +1003,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f8534e71475cb4547a23d848af447a29, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BallTrajectoryVisualizer
-  baselineColor: {r: 0, g: 1, b: 1, a: 1}
+  baselineColor: {r: 0.32, g: 0.84, b: 0.54, a: 1}
   proposedColor: {r: 1, g: 0.45, b: 0.1, a: 1}
-  referenceColor: {r: 0, g: 1, b: 0, a: 1}
+  referenceColor: {r: 0.35, g: 0.7, b: 1, a: 1}
   lineWidth: 0.012
   markerRadius: 0.04
   lineMaterial: {fileID: 0}
@@ -1018,12 +1018,39 @@ MonoBehaviour:
   m_GameObject: {fileID: 1971731472}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c70f3051ef1536c4c8507e924849a093, type: 3}
+  m_Script: {fileID: 11500000, guid: 431557a4a828f8d429e180105459b211, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TestBacktrackThrowAlgorithm
+  m_EditorClassIdentifier: Assembly-CSharp::ProposedCThrowAlgorithm
   gripReleaseThreshold: 0.2
   triggerReleaseThreshold: 0.2
-  backtrackSeconds: 0.05
+  postReleaseFrames: 0
+  analogLookbackSeconds: 0.15
+  minimumAnalogDrop: 0.1
+  minimumAnalogDecreaseSeconds: 0.01
+  analogReboundTolerance: 0.04
+  releaseCenterAlpha: 0.65
+  motionSearchSeconds: 0.35
+  speedSmoothingSeconds: 0.035
+  minimumSpeedRise: 0.25
+  minimumSpeedRiseRatio: 0.15
+  minimumRiseDurationSeconds: 0.025
+  peakFalloff: 2
+  peakWeight: 1
+  peakRadiusSeconds: 0.08
+  peakFlatTopFraction: 0.3
+  peakGaussianSigmaSeconds: 0.035
+  releaseFalloff: 2
+  releaseWeight: 1
+  releaseRadiusSeconds: 0.08
+  releaseFlatTopFraction: 0.3
+  releaseGaussianSigmaSeconds: 0.035
+  weightCombination: 0
+  baseWeight: 0.1
+  minSampleDeltaTime: 0.0001
+  maxSampleDeltaTime: 0.075
+  maxAcceptedSegmentSpeed: 30
+  minimumWeightedSegments: 2
+  logThrowResult: 1
 --- !u!114 &1971731475
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1112,7 +1139,7 @@ MonoBehaviour:
   - {fileID: 1613448981}
   controllerCsvPath: Assets/ThrowResearch/ThrowData/Test/20261005_215221_908_trial_001_controller.csv
   baselineCsvPath: Assets/ThrowResearch/ThrowData/Test/20261005_215221_908_trial_001_ball.csv
-  loadBaselineOnStart: 1
+  loadBaselineOnStart: 0
   heldStartTime: -1
   playbackSpeed: 1
   maxFlightSeconds: 10

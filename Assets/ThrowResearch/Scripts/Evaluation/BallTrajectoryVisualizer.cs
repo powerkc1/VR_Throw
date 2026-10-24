@@ -4,15 +4,18 @@ using UnityEngine;
 
 public class BallTrajectoryVisualizer : MonoBehaviour
 {
-    public Color baselineColor = Color.cyan;
+    public Color baselineColor = new Color(0.32f, 0.84f, 0.54f);
     public Color proposedColor = new Color(1f, 0.45f, 0.1f);
-    public Color referenceColor = Color.green;
+    public Color referenceColor = new Color(0.35f, 0.7f, 1);
     public float lineWidth = 0.012f;
     public float markerRadius = 0.04f;
     public Material lineMaterial;
     private readonly Dictionary<string, List<SegmentView>> views = new();
     private readonly Dictionary<string, BallTrajectoryData> data = new();
     private Material ownedMaterial;
+    private Material incompleteMaterial;
+    private Texture2D incompletePattern;
+    private Mesh impactMesh;
     private double visibleTime = double.PositiveInfinity;
     private readonly Dictionary<string, GameObject> playbackBalls = new();
     private Vector3 playbackBallSize = Vector3.one * 0.15f;
@@ -35,6 +38,32 @@ public class BallTrajectoryVisualizer : MonoBehaviour
 
     public static bool IsVisibleFlight(BallFlightSegment segment) =>
         segment.Release.releaseEvent && segment.Impact.HasValue && !segment.EndedByRegrab;
+
+    public static bool IsIncompleteFlight(BallFlightSegment segment) =>
+        segment.Release.releaseEvent && !segment.Impact.HasValue && !segment.EndedByRegrab;
+
+    private Material IncompleteMaterial()
+    {
+        if (incompleteMaterial != null) return incompleteMaterial;
+        // A display-only repeating transparent dash. No extra colliders or physics objects.
+        incompletePattern = new Texture2D(32, 1, TextureFormat.RGBA32, false);
+        incompletePattern.wrapMode = TextureWrapMode.Repeat;
+        incompletePattern.filterMode = FilterMode.Point;
+        for (int x = 0; x < 32; x++) incompletePattern.SetPixel(x, 0, x < 20 ? Color.white : Color.clear);
+        incompletePattern.Apply();
+        incompleteMaterial = new Material(Shader.Find("Sprites/Default"));
+        incompleteMaterial.mainTexture = incompletePattern;
+        incompleteMaterial.mainTextureScale = new Vector2(4, 1);
+        return incompleteMaterial;
+    }
+
+    public void ClearTrajectories()
+    {
+        playbackEnabled = false;
+        foreach (var list in views.Values) foreach (var view in list) view.root.SetActive(false);
+        foreach (var display in playbackBalls.Values) display.SetActive(false);
+        data.Clear();
+    }
 
     public void ConfigureSimulationBall(ThrowBall ball)
     {
@@ -89,9 +118,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             line.sharedMaterial = lineMaterial != null ? lineMaterial : ownedMaterial;
             line.startColor = line.endColor = color;
             Color releaseColor = new Color(color.r * 0.4f, color.g * 0.4f, color.b * 0.4f, color.a);
-            var impact = Marker(root, color, "Impact");
-            impact.transform.localScale = playbackBallSize;
-            list.Add(new SegmentView { root = root, line = line, release = Marker(root, releaseColor, "Release"), impact = impact });
+            list.Add(new SegmentView { root = root, line = line, release = Marker(root, releaseColor, "Release") });
         }
         Draw(key);
     }
@@ -127,9 +154,12 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             var view = list[i];
             if (i >= trajectory.Segments.Count) { view.root.SetActive(false); continue; }
             var segment = trajectory.Segments[i];
-            bool visible = IsVisibleFlight(segment) && segment.Release.time <= visibleTime;
+            bool incomplete = key == "Proposed" && IsIncompleteFlight(segment);
+            bool visible = (IsVisibleFlight(segment) || incomplete) && segment.Release.time <= visibleTime;
             view.root.SetActive(visible);
             if (!visible) continue;
+            view.line.sharedMaterial = incomplete ? IncompleteMaterial() : lineMaterial != null ? lineMaterial : ownedMaterial;
+            view.line.textureMode = incomplete ? LineTextureMode.Tile : LineTextureMode.Stretch;
             int count = 0;
             while (count < segment.Samples.Count && segment.Samples[count].time <= visibleTime) count++;
             bool movingTip = count > 0 && count < segment.Samples.Count
@@ -139,11 +169,65 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             if (movingTip && TryGetPlaybackPose(trajectory, visibleTime, out Pose tip)) view.line.SetPosition(count, tip.position);
             view.release.transform.position = segment.Release.position;
             bool impact = segment.Impact.HasValue && segment.Impact.Value.time <= visibleTime;
-            view.impact.SetActive(impact);
-            // Contact offsets can put telemetry slightly above the floor. Project only the
-            // display center onto the copied floor so exactly half the sphere is exposed.
-            if (impact) view.impact.transform.position = impactFloor.ClosestPointOnPlane(segment.Impact.Value.impactPosition);
+            // Only a real impact event can create an impact marker. A pooled marker
+            // from a previously completed trial stays hidden on an incomplete trial.
+            if (impact && view.impact == null)
+            {
+                Color color = key == "Baseline" ? baselineColor : key == "Proposed" ? proposedColor : referenceColor;
+                view.impact = ImpactMarker(view.root, color, color);
+            }
+            if (view.impact != null) view.impact.SetActive(impact);
+            // Anchor to the floor without modifying telemetry. The mesh has a 1mm
+            // display-only offset to avoid depth fighting and no collider or thickness.
+            if (impact) view.impact.transform.SetPositionAndRotation(impactFloor.ClosestPointOnPlane(segment.Impact.Value.impactPosition),
+                Quaternion.FromToRotation(Vector3.up, impactFloor.normal));
         }
+    }
+
+    private GameObject ImpactMarker(GameObject parent, Color ringColor, Color crossColor)
+    {
+        if (impactMesh == null)
+        {
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            const int steps = 64;
+            for (int i = 0; i < steps; i++)
+            {
+                float a = i * Mathf.PI * 2 / steps, b = (i + 1) * Mathf.PI * 2 / steps;
+                int v = vertices.Count;
+                vertices.Add(new Vector3(Mathf.Cos(a) * 0.5f, 0.001f, Mathf.Sin(a) * 0.5f));
+                vertices.Add(new Vector3(Mathf.Cos(a) * 0.44f, 0.001f, Mathf.Sin(a) * 0.44f));
+                vertices.Add(new Vector3(Mathf.Cos(b) * 0.5f, 0.001f, Mathf.Sin(b) * 0.5f));
+                vertices.Add(new Vector3(Mathf.Cos(b) * 0.44f, 0.001f, Mathf.Sin(b) * 0.44f));
+                triangles.AddRange(new[] { v, v + 1, v + 2, v + 2, v + 1, v + 3 });
+            }
+            void CrossBar(Vector3 a, Vector3 b)
+            {
+                Vector3 direction = (b - a).normalized;
+                Vector3 side = new Vector3(-direction.z, 0, direction.x) * 0.035f;
+                int v = vertices.Count;
+                vertices.Add(a + side); vertices.Add(b + side); vertices.Add(b - side); vertices.Add(a - side);
+                triangles.AddRange(new[] { v, v + 1, v + 2, v, v + 2, v + 3 });
+            }
+            CrossBar(new Vector3(-0.22f, 0.001f, -0.22f), new Vector3(0.22f, 0.001f, 0.22f));
+            CrossBar(new Vector3(-0.22f, 0.001f, 0.22f), new Vector3(0.22f, 0.001f, -0.22f));
+            impactMesh = new Mesh { name = "Impact Ring and X (display only)" };
+            impactMesh.SetVertices(vertices);
+            impactMesh.subMeshCount = 2;
+            impactMesh.SetTriangles(triangles.GetRange(0, steps * 6), 0);
+            impactMesh.SetTriangles(triangles.GetRange(steps * 6, triangles.Count - steps * 6), 1);
+            impactMesh.RecalculateNormals(); impactMesh.RecalculateBounds();
+        }
+        var marker = new GameObject("Impact", typeof(MeshFilter), typeof(MeshRenderer));
+        marker.transform.SetParent(parent.transform, false);
+        marker.transform.localScale = new Vector3(playbackBallSize.x, 1, playbackBallSize.z);
+        marker.GetComponent<MeshFilter>().sharedMesh = impactMesh;
+        var renderer = marker.GetComponent<MeshRenderer>();
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+        renderer.sharedMaterials = new[] { new Material(shader) { color = ringColor }, new Material(shader) { color = crossColor } };
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        return marker;
     }
 
     private void DrawPlaybackBall(string key)
@@ -211,8 +295,12 @@ public class BallTrajectoryVisualizer : MonoBehaviour
         foreach (var list in views.Values)
             foreach (var view in list)
                 foreach (var marker in new[] { view.release, view.impact })
-                    if (marker != null) Destroy(marker.GetComponent<Renderer>().sharedMaterial);
+                    if (marker != null)
+                        foreach (var material in marker.GetComponent<Renderer>().sharedMaterials) Destroy(material);
         if (ownedMaterial != null) Destroy(ownedMaterial);
+        if (incompleteMaterial != null) Destroy(incompleteMaterial);
+        if (incompletePattern != null) Destroy(incompletePattern);
+        if (impactMesh != null) Destroy(impactMesh);
         foreach (var playbackBall in playbackBalls.Values)
             if (playbackBall != null) Destroy(playbackBall.GetComponent<Renderer>().sharedMaterial);
         for (int i = 0; i < simulationRenderers.Length; i++)

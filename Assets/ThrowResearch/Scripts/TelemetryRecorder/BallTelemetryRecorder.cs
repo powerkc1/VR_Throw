@@ -442,10 +442,21 @@ public class BallTelemetryRecorder : MonoBehaviour
         }
 
 
-        File.WriteAllText(
-            path,
-            sb.ToString()
-        );
+        if (replayRecording)
+        {
+            // Replay results become visible only after a complete write. File.Move never
+            // replaces an existing result, including a file created after Manager's check.
+            // Short staging name avoids extending an already-long Trial filename on Windows.
+            string temporary = Path.Combine(folder, ".proposed-" + Guid.NewGuid().ToString("N") + ".part");
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) writer.Write(sb.ToString());
+                File.Move(temporary, path);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+        else File.WriteAllText(path, sb.ToString()); // Preserve Capture's existing behavior.
 
         return path;
     }

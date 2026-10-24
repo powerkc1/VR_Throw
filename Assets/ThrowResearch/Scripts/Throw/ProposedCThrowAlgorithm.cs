@@ -68,6 +68,8 @@ public sealed class ProposedCThrowAlgorithm : MonoBehaviour, IThrowAlgorithm, IT
     public bool LastSucceeded { get; private set; }
     public string LastFailureReason { get; private set; }
     public int PostReleaseFrames => postReleaseFrames;
+    public float GripReleaseThreshold => gripReleaseThreshold;
+    public float TriggerReleaseThreshold => triggerReleaseThreshold;
     public float RequiredHistorySeconds => Mathf.Max(motionSearchSeconds, analogLookbackSeconds) + 0.1f;
 
     public void BeginThrow()

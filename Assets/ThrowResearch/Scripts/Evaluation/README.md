@@ -2,6 +2,70 @@
 
 Architecture authority: `VR_Throw_Architecture_Handoff.md`. Existing algorithm contracts and Capture CSV schemas are unchanged.
 
+최종 UI: Reference / CSV Load / Replay의 같은 크기 3행으로 정렬했습니다. Show All 버튼은 제거하고 CSV Load 후 및 Replay 완료 후 전체 궤적을 정적으로 표시합니다. Impact는 반 구 대신 **평면 원형 테두리+X(A시안)**이며, 원과 X 모두 궤적의 원래 초록색/주황색입니다. Release 구만 어두운 색을 유지합니다. 표시 전용 Mesh에 Collider/Rigidbody는 없고 공 지름·실제 충돌 데이터·물리는 유지합니다. 상세 최신 규칙은 `Evaluation_UI_Notifications.md`의 최종 3행 절을 우선합니다.
+
+최신 UI 보완: Reference는 일반 버튼 대신 OFF/ON 스위치이고, Attempt/Reference 각각의 경로 입력란과 X 지우기·입력 포커스를 지원합니다. Reference 파일 로딩은 작업 3에서 연결합니다. 알림은 번호 없이 기본 5초 후 사라지고 최근 3개만 표시합니다. 라벨 hover/tooltip과 미완료 범례 문구를 제거했습니다. 실제 점선/마커·물리·CSV는 유지합니다. 전체 알림 목록과 TestMode 환경 복사/갱신의 한계는 루트 `Evaluation_UI_Notifications.md`를 참고하세요. 아래 초기 UI 설명보다 이 문서가 우선합니다.
+
+## Game View 통합 조작 (2026-10-25, 최신)
+
+기본 실행은 경로 입력을 기다립니다. Game View 좌측 위에 Attempt **폴더** 경로를 입력하고 **Load**를 누릅니다. 절대 경로와 ThrowTelemetry 기준 상대 경로를 지원하고, 복사한 경로 양끝의 큰따옴표를 허용합니다. 폴더 안의 Controller/Ball CSV 및 trial_metadata.json 검증은 유지합니다. 신규 결과는 Controller 순차 Replay → 기존 Algorithm C → 기존 Rigidbody 물리 계산 → ProposedTelemetry 저장으로 준비합니다. 처리 중에는 Load/Playback/Show All을 비활성화합니다. 기존 Proposed CSV가 있으면 새 계산 없이 로드하며, 손상된 기존 파일을 자동 덮어쓰거나 재생성하지 않습니다. Replay History, 40ms 과거 Held pose 제한, Algorithm C 계산과 물리 설정은 바꾸지 않았습니다.
+
+**Playback Results**는 Baseline/Proposed의 기록된 공과 궤적을 재생합니다. **Show All**은 움직이는 공을 숨기고 전체 궤적을 표시합니다. 초록색은 Baseline, 주황색은 Proposed입니다. 미완료 Proposed 점선, 실제 release 구 및 실제 impact 반 구 규칙을 유지합니다. Reference 버튼은 기본 OFF이며 데이터가 없으면 비활성 상태입니다. Reference CSV 로더/평가 구현은 작업 3으로 남겨 두었습니다. SetReference/SetReferenceVisible는 향후 표시 연결부일 뿐 평가를 계산하지 않습니다.
+
+3D 카메라는 Game View 전체를 사용하고 UI만 겹쳐 표시합니다. 기존 하단 시점 버튼은 제거했습니다. 우클릭 드래그로 회전하고, 우클릭을 누른 동안 WASD로 이동, Q/E로 world 수직 하강/상승, Shift로 빠르게 이동합니다. 우클릭 해제·Esc·포커스 상실 시 커서를 복구합니다. 경로 입력과 UI 위에서는 카메라 조작을 차단합니다. 자유 이동을 시작한 뒤 데이터 로드나 화면 비율 갱신이 카메라를 되돌리지 않습니다. Frame Incomplete Trajectory 변경과 진단용 SetViewMode API는 명시적으로 다시 구도를 맞춥니다. 사용자 관찰 카메라는 알고리즘/물리 좌표에 입력되지 않습니다.
+
+하단에는 최근 3개의 Evaluation 메시지를 박스 없이 표시합니다. 정보는 밝은 중립색, 성공은 민트, 경고는 노랑, 오류는 빨강이며 문구로도 구분합니다. CSV 로딩/입력 대응 제한/계산 단계/저장/미완료 충돌/실패/재생을 연결했습니다. Unity Console은 유지하며 OpenXR·Editor 내부 로그 전체를 화면에 복사하지 않습니다. 내부 최근 메시지는 최대 32개로 제한합니다.
+
+EvaluationGameView와 EvaluationFreeCamera는 Manager가 Play Mode에서 자동 연결하므로 기존 Scene에 수동으로 컴포넌트를 추가할 필요가 없습니다. Scene에는 Baseline 색상·Reference 예약 색상 및 시작 시 자동 로딩 해제만 반영했습니다. Cube/Plane/Ball 물리와 TestMode는 그대로입니다. 아래 과거 UI 배치·시점 버튼·기본 자동 로딩 설명보다 이 절을 우선합니다. 상세 변경·검증은 루트 Evaluation_GameView_Update_Report.md를 참고하세요.
+
+`EvaluationGameViewChecks.Run`은 복제 프로젝트에서 실제 10개 기존 결과 재사용, 별도 출력의 신규 생성, 덮어쓰기 방지, 오류 알림, Reference 표시 연결부, 카메라 이동/입력 차단 및 UI 크기를 검사합니다. 기존 연구 결과는 변경하지 않습니다. 테스트가 만든 synthetic Reference는 표시 전용 fixture이며 실제 연구 Reference로 사용하지 않습니다.
+
+## Algorithm C / 작업 2 (2026-10-24)
+
+현재 Evaluation Scene의 Proposed Algorithm은 `ProposedCThrowAlgorithm`입니다. Grip/Trigger threshold는 각각 0.2, **Post Release Frames는 0**이며, 그 외 kernel·검출·추정 설정은 소스 기본값입니다. Live TestMode의 mode/알고리즘 슬롯과 C의 Live 기본 3프레임 설정은 변경하지 않았습니다. Replay에서 0 이외의 frame 설정은 명시적으로 거부합니다. C의 계산 코드와 IThrowAlgorithm/ThrowState 계약은 유지하며, 진단용 threshold getter만 추가했습니다.
+
+Attempt Folder Path를 입력하고 **Load Baseline → Run Proposed**를 누릅니다. Playback Results를 먼저 누를 필요는 없습니다. Run Proposed는 선택 데이터를 다시 로드하고 처음부터 독립 실행합니다. Attempt 모드에서는 Held Start Time=-1이어도 첫 Controller sample부터 처리하며, 아직 과거 pose가 없는 초기 row는 건너뛰고 제한으로 기록합니다. 작업 1의 상태 불일치 검증은 별도로 그대로 실행됩니다.
+
+실행용 `ControllerReplayAdapter.BeginAlgorithmReplay/FeedAlgorithmReplay`는 두 기록이 Held로 일치하는 구간에서 시작한 뒤, 기록된 xri_select가 0이 되더라도 Controller release 입력을 History에 전달합니다. 그 행을 넣기 전에 History를 초기화하지 않습니다. 현재 시각 이하인 가장 최근 **is_held=1 Ball row**의 pose만 사용하며 최대 지연 0.04초를 적용합니다. 이 경계 처리로 recorded XRI 상태가 알고리즘의 release 결정이 되지는 않습니다. 미래 pose, 비행 pose/속도, 보간·외삽 또는 입력값 보정은 하지 않습니다. C가 요청한 약 0.45초 History를 BeginReplay 이후 확보하고 기존 pin 동작을 유지합니다.
+
+Cancel은 발사하지 않고 Recorder를 취소하며, Held pose 부족은 InputUnavailable로 구분합니다. 실제 Override 결정일 때만 기존 ThrowBall/Rigidbody를 발사하고 적용 직후 release row를 기록합니다. 기존 local Physics Scene, Capture에서 복사한 Ball·Cube·Plane·timestep·gravity는 유지합니다.
+
+출력은 **`Application.persistentDataPath/ProposedTelemetry/<trial_attempt_id>_proposed_ball.csv`**입니다. 기존 23열 schema는 그대로입니다. Manager의 사전 검사와 Recorder의 replay 전용 atomic staging/File.Move로 기존 파일을 덮어쓰지 않습니다. Capture의 저장 동작은 변경하지 않았습니다. Cancel·입력 실패는 CSV를 생성하지 않습니다. 시간 제한까지 유효한 Floor impact가 없으면 impact 없이 미완료 CSV를 저장하며, 완료 궤적/마커로 표시하지 않습니다.
+
+**Playback Results**는 현재 Attempt에 이미 저장된 Proposed CSV가 있고 메모리 결과가 없으면 자동으로 읽어 Baseline과 함께 재생합니다. 알고리즘을 다시 실행하지 않습니다. Manager의 Context Menu **Load Existing Proposed Result**로도 불러올 수 있습니다. 같은 Attempt를 다시 Run Proposed하면 기존 파일 보호로 차단됩니다.
+
+`AlgorithmCReplayChecks.Run`은 작업 1 회귀 검사 후 실제 10개 Attempt를 실행하고 프로젝트 루트의 `AlgorithmC_Replay_Report.md`에 시각·pose 지연·ThrowState·충돌/CSV 결과를 기록합니다. 최초 결과는 정상 ProposedTelemetry에 저장하며, 재검사 시 기존 결과를 보존하고 임시 디렉터리에서 재계산해 확인합니다. bulk 처리와 여러 Unity frame/2.3배 scheduling 비교, Cancel, pose 부족, 3프레임 거부, 기존 파일 보호, CSV 재로딩·Playback을 검사합니다. `.frame` 열은 Evaluation 실행 frame이므로 반복 실행에서 같다고 요구하지 않습니다. 시간·초기 상태 및 물리 궤적을 비교합니다. 실제 XR·화면 렌더링 검증을 대신하지 않습니다.
+
+아래 작업 1 및 초기 구현 설명 중 ‘Attempt에서 Run Proposed 비활성화’, ‘TestBacktrack 기본 연결’, ‘ThrowTelemetry에 Proposed 저장’은 당시 상태의 기록입니다. 최신 실행·저장 동작은 이 절이 우선합니다. Reference 로딩·정량 평가는 추가하지 않았습니다.
+
+작업 2 실데이터 검증 결과: 10개 모두 Algorithm C 계산·발사·CSV 생성 성공, 8개 Floor impact 완료, 004·008은 10초 timeout 미완료였습니다. 발사 시각과 Controller threshold 시각 차이는 모두 0ms, 최종 pose 지연은 0.993~13.001ms입니다. 두 미완료 기록에서 공이 Plane 아래로 진행한 것이 관찰됐으나 원인을 확정하지는 않았으며, 동일 물리 조건을 유지하기 위해 Discrete/Collider/timestep을 바꾸지 않았습니다. 상세 수치·초기 상태·검증 범위는 루트 `AlgorithmC_Replay_Report.md`를 참고하세요.
+
+## Attempt folder input / 작업 1 (2026-10-24)
+
+`ThrowEvaluation.unity`의 **Throw Evaluation > Attempt Folder Path**를 설정한 뒤 기존 **Load Baseline**을 누릅니다. 절대 경로 또는 `Application.persistentDataPath/ThrowTelemetry` 아래의 상대 폴더 이름을 입력합니다. 사용자 이름이나 PC 경로를 코드에 넣지 않습니다. 비워 두면 기존 Controller Csv Path / Baseline Csv Path를 사용하므로 프로젝트 내부 샘플도 계속 사용할 수 있습니다. 기본 Scene과 알고리즘 참조는 변경하지 않았습니다.
+
+예시 상대 폴더 이름:
+
+```text
+20261022_221650_415_f1ef7569641049fcb7b0e6e82323514f_trial_001_attempt_001
+```
+
+폴더에는 `<동일 ID>_controller.csv`, `<동일 ID>_ball.csv`, `trial_metadata.json`이 각각 하나 있어야 합니다. 폴더/파일의 ID와 metadata의 sessionId, iteration, attempt 및 Baseline mode를 확인합니다. metadata의 원문 JSON(미지의 필드 포함)과 Reference 관련 provenance를 보관하지만 Reference 파일은 열지 않습니다. outcome/impact 일치 여부도 검사합니다. 원본 파일을 변경·이동·삭제하지 않습니다.
+
+Load Baseline은 Controller를 한 행씩 처리하는 입력 검증을 수행하고, 기존 Baseline을 시각화합니다. Console에는 Held 공급 수, 과거 pose 없음, 상태 충돌, 오래된 pose 수와 첫 제한 시각을 표시합니다. **Playback Results**는 기존 공/궤적을 재생하면서 같은 입력을 시간 순서대로 Motion History에 다시 공급합니다. 알고리즘 호출·Ball simulation·Recorder 시작은 하지 않습니다. Attempt 모드의 **Run Proposed**는 작업 2 전까지 비활성화하며 직접 메서드를 호출해도 결과를 생성하지 않습니다. 기존 개별 CSV 모드의 이전 Proposed 실행 API는 유지합니다.
+
+Recorded Held replay는 Controller 시각 이하인 가장 최근 Ball row만 사용합니다. 두 기록의 held 상태가 모두 true인 경우 그 Ball pose와 현재 Controller motion/input을 기존 History에 추가합니다. Ball row의 release_event·비행 pose·속도는 입력 생성에 사용하지 않습니다. 보간·외삽·Controller 위치 대체도 하지 않습니다. Ball pose는 원래 row의 값이며, Controller 시각의 정확한 동기화 pose라고 주장하지 않습니다.
+
+Adapter의 **Max Held Pose Age Seconds** 기본값은 0.04초입니다. 과거 row가 오래되었는지 거르는 기술적 한계이며 검증된 연구 정확도 기준이 아닙니다. 미래 row가 없더라도 이 기준을 초과하면 공급하지 않습니다. 과거 row 없음, xri_select/is_held 불일치, 허용 지연 초과, 양쪽 unheld이면 History를 초기화하여 release/regrab 또는 불명 구간을 연결하지 않습니다. 초기 Controller row부터 Held인 경우도 상태 전이를 새로 요구하지 않지만, 과거 Ball row가 아직 없으면 그 row는 대응 불가로 보고합니다. 이후 두 기록이 일치하는 첫 Held row부터 새로운 구간을 구성합니다. 누락을 숨기거나 첫 Ball pose를 과거로 복사하지 않습니다.
+
+한 Attempt의 대응 불가 row는 전체 파일 로딩 실패와 구분합니다. CSV/metadata 자체 오류는 로딩을 중단하고 기존 결과를 비웁니다. 유효한 파일의 부분적 대응 제한은 Baseline 표시를 허용하되 경고·개수로 보고하고, 해당 row를 알고리즘 입력에 사용할 수 있다고 취급하지 않습니다. 새 로딩/실패/재생 재시작 시 이전 Attempt와 Proposed/Reference 표시 및 History 상태가 남지 않게 초기화합니다.
+
+**테스트**: `EvaluationReplayInputChecks.Run`은 합성 오류/시간 경계와 접근 가능한 실제 Attempt를 검사하고 실행 프로젝트 루트의 `Evaluation_Replay_Input_Report.md`를 작성합니다. `RunPlayMode`는 `-batchmode -nographics -executeMethod EvaluationReplayInputChecks.RunPlayMode`로 실행하며 자체 종료하므로 `-quit`을 붙이지 않습니다. 기존 프로젝트가 Unity에서 열려 있으면 별도의 복제 프로젝트를 사용합니다. 테스트는 Algorithm C, 기존 Proposed 실행, Recorder를 호출하지 않습니다. 실제 Game 화면의 보이는 렌더링은 headless 검사만으로 확인하지 않습니다.
+
+2026-10-24 검증: Runtime/Editor C# 컴파일 통과. 복제 Unity 프로젝트에서 합성 검사와 실제 Attempt 10개 및 Play Mode의 반복 로딩·기존 Baseline/마커/playback/카메라 설정 검사를 통과했습니다. Controller 총 1,940행 중 Held 1,049행 공급, 과거 pose 없음 14행, 상태 불일치 15행, 허용 지연 초과 0행입니다. 공급한 pose의 최대 지연은 약 14.671ms였습니다. 원본 30개 파일은 검사 전후 SHA-256이 일치했습니다. 별도로 복제 프로젝트의 UnityEditor.Search 초기 index 생성에서 ArgumentOutOfRangeException이 발생했습니다. 호출 스택은 Unity Editor 내부이며 검사 assertion은 통과했지만, 환경 로그가 완전히 오류 없는 실행이라고 보고하지 않습니다. 직접 Game 렌더링·XR 동작은 미검증입니다.
+
+기존 아래의 ‘Baseline pose 미사용 / 정확한 별도 pose CSV 필요’ 설명은 **기존 개별 CSV Proposed 실행 모드**에 해당합니다. 이번 Attempt 모드는 사용자가 허용한 Baseline의 Held row만 사용하는 입력 검증 경로이며 아직 Proposed 실행 경로와 연결하지 않았습니다. Algorithm C의 post-release frame, Cancel, 최소 History 요구 시간과 Baseline release 뒤의 held pose 부족은 작업 2에 남아 있습니다. `ProposedTelemetry` 출력 폴더도 이번 작업에서 생성하지 않습니다.
+
 ## Open the scene
 
 Open `Assets/Scenes/ThrowEvaluation.unity` and enter Play Mode. Baseline loads automatically from the supplied sample. Cyan is Baseline, orange is Proposed. Only recorded release→impact segments are drawn; regrab/unfinished segments remain in the data but are hidden. Darker spheres mark release; ball-sized spheres centered on the floor contact show an above-ground hemisphere in the original trajectory color. Playback Results reveals these paths progressively using absolute CSV time; Show All restores complete paths and hides moving balls.
@@ -92,3 +156,11 @@ Headless checks establish the tested synthetic physics/collision path, but do no
 Impact 접촉 좌표는 collision contact offset으로 바닥보다 약간 높을 수 있습니다. 반 구 표시의 중심만 복사된 Floor Plane 표면에 투영합니다. 원래 impact 좌표와 CSV 및 물리 결과는 변경하지 않습니다.
 
 휠 입력은 Input System의 기본 정규화 범위를 그대로 사용합니다. Windows 원시 입력 범위를 사용하는 설정에서만 120으로 나눕니다. 줌 감도는 휠 한 단계당 지수 계수 0.3으로 높였습니다.
+
+### Impact 없는 Proposed 기록 관찰
+
+Proposed가 release 후 impact 없이 끝나면 실제 기록 전체를 주황색 점선으로 표시합니다. Release 구는 표시하고 impact 마커는 생성하지 않습니다. 정상 완료 궤적의 실선·어두운 release 구·impact 반 구와, Baseline의 release→regrab 제외 규칙은 유지합니다. Playback Results에서는 기록 시간에 따라 점선이 늘어나며 공 표시 모델이 움직이고, Show All에서는 공을 숨기고 기록된 선을 전부 표시합니다. CSV에 끝점을 추가하거나 impact를 추정하지 않습니다.
+
+기본 관찰 구도는 유지합니다. 바닥 아래로 계속 낙하한 기록까지 전체 화면에 넣으려면 Play Mode에서 Throw Evaluation Manager의 **Frame Incomplete Trajectory**를 켜고 측면 또는 대각선 시점을 사용합니다. 끄면 기존 관찰 범위로 돌아옵니다. 사용자 시점은 기존 고정 정책을 유지합니다. 이 옵션은 표시·카메라 범위만 바꾸며 물리와 CSV에는 영향을 주지 않습니다.
+
+`FloorImpactAuditChecks.Run`은 복제 프로젝트에서 실제 10개 Attempt를 다시 실행하고 별도 `FA/<실행 ID>/` 아래 진단 CSV만 생성합니다. 기존 CSV의 SHA-256, 독립 Floor 충돌 콜백, 바닥 교차 sweep, 기록 위치 재현, 미완료/완료 표시, Playback/Show All 및 카메라를 검사합니다. `FloorImpactProbe`는 `UNITY_EDITOR`에서만 존재하고 검사 중에만 임시로 부착하며 Scene에 저장하지 않습니다. 연구 결과 폴더를 덮어쓰지 않습니다. 전체 충돌 근거와 미검증 사항은 저장소 루트 `Floor_Impact_Audit_Report.md`를 참고하세요.
