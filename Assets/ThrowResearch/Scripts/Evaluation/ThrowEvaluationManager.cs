@@ -40,7 +40,15 @@ public class ThrowEvaluationManager : MonoBehaviour
     public event Action<string, EvaluationNoticeKind> Notice;
     public EvaluationGameView GameView { get; private set; }
     public EvaluationFreeCamera FreeCamera { get; private set; }
+    public TrajectoryEvaluationResult Evaluation { get; private set; } = TrajectoryEvaluation.Evaluate(null, null, null, false);
+    private void RefreshEvaluation() => Evaluation = TrajectoryEvaluation.Evaluate(Reference, Baseline, Proposed, ReferenceMatchesAttempt == true);
+
     public bool ReferenceVisible { get; private set; }
+    public string LoadedReferencePath { get; private set; }
+    public string ReferenceSha256 { get; private set; }
+    public bool? ReferenceMatchesAttempt { get; private set; }
+    public string ReferenceStatus { get; private set; } = "Reference 미연결";
+    public bool ReferenceReady => Reference != null && ReferenceMatchesAttempt != false;
     public string Status { get; private set; } = "대기 중";
     public BallTrajectoryData Baseline { get; private set; }
     public BallTrajectoryData Proposed { get; private set; }
@@ -190,6 +198,7 @@ public class ThrowEvaluationManager : MonoBehaviour
             }
             RefreshObservationBounds();
             LoadObserverHeadPose();
+            ValidateReferenceAssociation();
         }
         catch (Exception e) { ResetLoadedInputs(); Fail(e); }
     }
@@ -198,8 +207,10 @@ public class ThrowEvaluationManager : MonoBehaviour
     {
         resultPlayback = false;
         if (history != null) replayAdapter.ResetRecordedHeldReplay(history);
-        Baseline = Proposed = Reference = null;
-        ReferenceVisible = false;
+        Baseline = Proposed = null;
+        RefreshEvaluation();
+        ReferenceMatchesAttempt = null;
+        if (Reference != null) ReferenceStatus = "Reference 대응 미확인";
         LoadedAttempt = null;
         LoadedControllerPath = LoadedBallPath = null;
         controllerData = null;
@@ -211,6 +222,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         hasUserObservationBounds = hasObservationBounds = false;
         lastViewAspect = -1;
         visualizer.ClearTrajectories();
+        if (Reference != null) visualizer.SetTrajectory("Reference", ReferenceVisible ? Reference : EmptyTrajectory());
     }
 
     [ContextMenu("Run Proposed")]
@@ -334,7 +346,6 @@ public class ThrowEvaluationManager : MonoBehaviour
     {
         double end = Baseline.Samples[Baseline.Samples.Count - 1].time;
         if (Proposed != null && Proposed.Samples.Count > 0) end = Math.Max(end, Proposed.Samples[Proposed.Samples.Count - 1].time);
-        if (ReferenceVisible && Reference != null && Reference.Samples.Count > 0) end = Math.Max(end, Reference.Samples[Reference.Samples.Count - 1].time);
         cursor = Math.Min(targetTime, end);
         AdvanceRecordedInputs(cursor);
         visualizer.SetVisibleTime(cursor);
@@ -418,6 +429,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         if (string.IsNullOrEmpty(ballRecorder.LastSavedPath)) throw new IOException("Proposed CSV 저장이 완료되지 않았습니다.");
         visualizer.SetSimulationVisible(false);
         Proposed = ballRecorder.GetTrajectory();
+        RefreshEvaluation();
         ProposedRun.outcome = ProposedReplayOutcome.Success;
         ProposedRun.outputPath = ballRecorder.LastSavedPath;
         foreach (var sample in Proposed.Samples) ProposedRun.impactComplete |= sample.impactEvent;
@@ -442,6 +454,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         ballRecorder.CancelReplayTrial();
         ball.Rigidbody.isKinematic = true;
         Proposed = null;
+        RefreshEvaluation();
         visualizer.SetTrajectory("Proposed", new BallTrajectoryData(null, Array.Empty<BallTrajectorySample>()));
         visualizer.SetSimulationVisible(false);
         visualizer.SetPlaybackEnabled(false);
@@ -462,6 +475,7 @@ public class ThrowEvaluationManager : MonoBehaviour
             string file = Path.GetFileName(LoadedControllerPath);
             string id = file.Substring(0, file.Length - "_controller.csv".Length);
             Proposed = ballLoader.Load(Path.Combine(ProposedOutputDirectory, id + "_proposed_ball.csv"));
+            RefreshEvaluation();
             visualizer.SetTrajectory("Proposed", Proposed);
             ShowAllCore(false);
             RefreshObservationBounds();
@@ -489,15 +503,70 @@ public class ThrowEvaluationManager : MonoBehaviour
     public void SetReference(BallTrajectoryData reference)
     {
         Reference = reference;
+        Evaluation = TrajectoryEvaluation.Evaluate(null, null, null, false);
         ReferenceVisible = false;
-        visualizer.SetTrajectory("Reference", new BallTrajectoryData(null, Array.Empty<BallTrajectorySample>()));
+        LoadedReferencePath = reference?.SourcePath;
+        ReferenceSha256 = null;
+        ReferenceMatchesAttempt = null;
+        ReferenceStatus = reference == null ? "Reference 미연결" : "Reference 대응 미확인";
+        visualizer.SetTrajectory("Reference", EmptyTrajectory());
         RefreshObservationBounds();
+    }
+
+    private static BallTrajectoryData EmptyTrajectory() => new BallTrajectoryData(null, Array.Empty<BallTrajectorySample>());
+    public void ClearReference() => SetReference(null);
+
+    public void LoadReferenceCsv(string filePath)
+    {
+        if (Running) return;
+        ClearReference();
+        if (string.IsNullOrWhiteSpace(filePath)) return;
+        try
+        {
+            string path = Path.GetFullPath(filePath.Trim().Trim('"'));
+            var loaded = ballLoader.LoadReference(path, out string hash);
+            SetReference(loaded);
+            LoadedReferencePath = path;
+            ReferenceSha256 = hash;
+            Notify("Reference CSV 불러오기 완료.", EvaluationNoticeKind.Success);
+            ValidateReferenceAssociation();
+            Debug.Log("[Evaluation Reference] " + path + "\nSHA-256=" + hash + "\n" + ReferenceStatus);
+        }
+        catch (Exception error)
+        {
+            ClearReference();
+            ReferenceStatus = error.Message;
+            Notify("Reference CSV 경로·형식·읽기 오류.", EvaluationNoticeKind.Error);
+            Debug.LogWarning("[Evaluation Reference] " + error);
+        }
+    }
+
+    private void ValidateReferenceAssociation()
+    {
+        if (Reference == null) return;
+        string expected = LoadedAttempt?.Metadata.referenceSha256;
+        ReferenceMatchesAttempt = string.IsNullOrWhiteSpace(expected) || ReferenceSha256 == null ? (bool?)null
+            : string.Equals(expected.Trim(), ReferenceSha256, StringComparison.OrdinalIgnoreCase);
+        ReferenceStatus = ReferenceMatchesAttempt == true ? "Reference 해시 일치" : ReferenceMatchesAttempt == false ? "Reference 해시 불일치" : "Reference 대응 미확인";
+        if (ReferenceMatchesAttempt == false)
+        {
+            ReferenceVisible = false;
+            visualizer.SetTrajectory("Reference", EmptyTrajectory());
+            RefreshObservationBounds();
+        }
+        RefreshEvaluation();
+        Notify(ReferenceStatus + ".", ReferenceMatchesAttempt == true ? EvaluationNoticeKind.Success : EvaluationNoticeKind.Warning);
     }
 
     public void SetReferenceVisible(bool visible)
     {
-        ReferenceVisible = visible && Reference != null;
-        visualizer.SetTrajectory("Reference", ReferenceVisible ? Reference : new BallTrajectoryData(null, Array.Empty<BallTrajectorySample>()));
+        if (visible && !ReferenceReady)
+        {
+            Notify(ReferenceMatchesAttempt == false ? "Reference 해시 불일치." : "Reference 미연결.", EvaluationNoticeKind.Warning);
+            return;
+        }
+        ReferenceVisible = visible && ReferenceReady;
+        visualizer.SetTrajectory("Reference", ReferenceVisible ? Reference : EmptyTrajectory());
         RefreshObservationBounds();
         Notify(ReferenceVisible ? "Reference 표시." : "Reference 숨김.");
     }

@@ -1,6 +1,24 @@
+## 평가 UI A시안 적용
+
+평가 영역을 화면 오른쪽 기존 범례 아래의 반투명 패널로 이동했다. 기본 표는 `궤적 오차 (RMSE)`, `착지 오차 (Impact Error)`, `반복 일관성 (Precision)` 세 행이며 Precision은 현재 양쪽 N/A다. 헤더 Baseline/Proposed와 궤적 식별 색은 유지한다. 양쪽 모두 유효한 오차가 있고 표시값이 다르면 작은 값만 청록색·굵게·↓로 강조한다. 표시 소수 3자리 동률 및 N/A에는 강조하지 않는다. 이는 현재 단일 Attempt 오차 비교이며 통계적 우수성 판정이 아니다.
+
+`▸ 평가 상세`는 기본 접힘이다. 클릭하면 평가 상태·공통 구간/표본 수·시간 간격·비행 시간·좌표계 제한·Precision N/A 이유를 펼치고, 짧은 창에서는 상세 영역을 스크롤한다. 상세 접기/펼치기는 계산이나 Replay를 다시 실행하지 않는다. 평가 패널 위에서는 자유 카메라의 우클릭 조작 시작을 차단한다. 기존 왼쪽 입력/Reference/CSV Load/Replay 및 알림은 유지한다.
+
+구현 변경은 EvaluationGameView.cs와 기존 ReferenceCsvChecks.cs뿐이며 Scene·알고리즘·평가 계산·CSV는 바꾸지 않았다. 기존 미커밋 작업은 보존했다.
+
+# 작업 3-B 최신 갱신
+
+Reference·Attempt의 해시 대응이 확인되면 Baseline/Algorithm C의 Trajectory RMSE, 실제 XZ Impact Error, 비행 시간 및 비교 구간/표본 수를 Game View에 표시한다. Release 기준 0.020초 균일 격자와 선형 보간으로 완료된 세 궤적의 공통 구간을 비교한다. 최소 3표본, 외삽 없음. 004·008은 C가 미완료 N/A이며 Baseline은 별도 개별 평가다. 원본 world 좌표 직접 비교이며 실행 간 원점 동일성은 확정하지 못했다. Reference 표시 OFF/ON 및 Replay는 평가와 독립이다. 경로/Attempt/Reference 변경은 결과를 무효화·갱신한다. 알고리즘·Held pose·물리·Scene·CSV는 변경하지 않았다. 정량 평가 미구현이라는 아래 역사 설명은 이제 적용하지 않는다. Precision은 여전히 미구현이다. 실제 수치·정의·테스트/제약은 루트 `Reference_3B_Report.md` 참고.
+
 # Throw Evaluation
 
 Architecture authority: `VR_Throw_Architecture_Handoff.md`. Existing algorithm contracts and Capture CSV schemas are unchanged.
+
+## 작업 3-A 최신 상태
+
+Reference CSV 로딩/검증·SHA 대응 확인·보라색 세 번째 궤적을 연결했습니다. Reference 행에 단일 CSV 경로를 입력하고 Enter 또는 약 0.5초 대기 후 OFF/ON으로 표시합니다. 경로 변경/X는 이전 Reference를 즉시 제거하고, Attempt 변경 시 metadata 해시를 다시 확인합니다. 불일치이면 OFF·비활성입니다. metadata 원본의 다른 PC referenceSource에는 의존하지 않습니다. 실제 10개 Attempt 모두 제공된 Reference SHA와 일치했습니다.
+
+Reference는 Replay와 무관하게 ON에서 전체 궤적과 마커를 정적으로 표시하고 OFF에서 숨깁니다. 움직이는 Reference 공은 표시하지 않습니다. ON/OFF는 Baseline/Proposed 재생 시작·진행·종료에 영향을 주지 않습니다. 원본 시간·좌표는 유지합니다. 로딩 오류는 Baseline/Proposed나 알고리즘을 중단시키지 않습니다. 정량 평가·보정·물리 변경은 추가하지 않았습니다. `Reference_3A_Report.md`가 아래 과거 Reference 미구현 안내보다 우선합니다.
 
 최종 UI: Reference / CSV Load / Replay의 같은 크기 3행으로 정렬했습니다. Show All 버튼은 제거하고 CSV Load 후 및 Replay 완료 후 전체 궤적을 정적으로 표시합니다. Impact는 반 구 대신 **평면 원형 테두리+X(A시안)**이며, 원과 X 모두 궤적의 원래 초록색/주황색입니다. Release 구만 어두운 색을 유지합니다. 표시 전용 Mesh에 Collider/Rigidbody는 없고 공 지름·실제 충돌 데이터·물리는 유지합니다. 상세 최신 규칙은 `Evaluation_UI_Notifications.md`의 최종 3행 절을 우선합니다.
 

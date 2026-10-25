@@ -6,7 +6,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
 {
     public Color baselineColor = new Color(0.32f, 0.84f, 0.54f);
     public Color proposedColor = new Color(1f, 0.45f, 0.1f);
-    public Color referenceColor = new Color(0.35f, 0.7f, 1);
+    public Color referenceColor = new Color(0.72f, 0.46f, 0.95f);
     public float lineWidth = 0.012f;
     public float markerRadius = 0.04f;
     public Material lineMaterial;
@@ -17,6 +17,8 @@ public class BallTrajectoryVisualizer : MonoBehaviour
     private Texture2D incompletePattern;
     private Mesh impactMesh;
     private double visibleTime = double.PositiveInfinity;
+    private bool releaseAligned;
+    private double releaseElapsed;
     private readonly Dictionary<string, GameObject> playbackBalls = new();
     private Vector3 playbackBallSize = Vector3.one * 0.15f;
     private Renderer[] simulationRenderers = Array.Empty<Renderer>();
@@ -59,6 +61,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
 
     public void ClearTrajectories()
     {
+        releaseAligned = false;
         playbackEnabled = false;
         foreach (var list in views.Values) foreach (var view in list) view.root.SetActive(false);
         foreach (var display in playbackBalls.Values) display.SetActive(false);
@@ -140,12 +143,36 @@ public class BallTrajectoryVisualizer : MonoBehaviour
 
     public void SetVisibleTime(double absoluteCsvTime)
     {
+        releaseAligned = false;
         visibleTime = absoluteCsvTime;
         foreach (string key in data.Keys) Draw(key);
     }
 
+    // Display clock only. No timestamps/positions in the data model are rewritten.
+    public static double DisplayReleaseTime(BallTrajectoryData trajectory)
+    {
+        foreach (var segment in trajectory.Segments)
+            if (IsVisibleFlight(segment) || IsIncompleteFlight(segment)) return segment.Release.time;
+        return trajectory.Samples.Count > 0 ? trajectory.Samples[0].time : 0;
+    }
+
+    public static double DisplayFlightDuration(BallTrajectoryData trajectory) => trajectory == null || trajectory.Samples.Count == 0
+        ? 0 : Math.Max(0, trajectory.Samples[trajectory.Samples.Count - 1].time - DisplayReleaseTime(trajectory));
+
+    public void SetReleaseElapsedTime(double elapsed)
+    {
+        releaseAligned = true;
+        releaseElapsed = elapsed;
+        foreach (string key in data.Keys) Draw(key);
+    }
+
+    // Reference is a static target, independent of the result playback clock.
+    public double DisplayTime(string key) => key == "Reference" ? double.PositiveInfinity
+        : releaseAligned ? DisplayReleaseTime(data[key]) + releaseElapsed : visibleTime;
+
     private void Draw(string key)
     {
+        double visibleTime = DisplayTime(key);
         DrawPlaybackBall(key);
         var trajectory = data[key];
         var list = views[key];
@@ -232,6 +259,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
 
     private void DrawPlaybackBall(string key)
     {
+        double visibleTime = DisplayTime(key);
         GameObject display = playbackBalls[key];
         int index = SampleIndex(data[key], visibleTime);
         if (!playbackEnabled || double.IsInfinity(visibleTime) || (key == "Proposed" && simulationVisible)

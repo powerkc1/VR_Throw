@@ -19,11 +19,43 @@ public sealed class EvaluationGameView : MonoBehaviour
     private Font font;
     private Texture2D disc;
     private Texture2D switchTrack;
+    private Texture2D evaluationPanel;
+    private Vector2 evaluationDetailScroll;
+    public bool EvaluationDetailsExpanded { get; private set; }
+    public void ToggleEvaluationDetails() => EvaluationDetailsExpanded = !EvaluationDetailsExpanded;
+    private static readonly Color BetterErrorColor = new Color(0.42f, 0.91f, 0.96f);
+    private static readonly Color UnavailableColor = new Color(0.61f, 0.65f, 0.72f);
+
+    public static string MetricText(double? value) => value.HasValue
+        ? value.Value.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " m" : "N/A";
+
+    // Compare only two available results; equal displayed values get no winner mark.
+    public static int LowerError(double? baseline, double? proposed)
+    {
+        if (!baseline.HasValue || !proposed.HasValue || !double.IsFinite(baseline.Value) || !double.IsFinite(proposed.Value)
+            || MetricText(baseline) == MetricText(proposed)) return 0;
+        return baseline.Value < proposed.Value ? -1 : 1;
+    }
     private readonly List<EvaluationNotice> notices = new();
     private bool releasePathFocus;
     private string focusPathControl;
     public string FolderPath { get; set; } = "";
-    public string ReferenceCsvPath { get; set; } = "";
+    private string referenceCsvPath = "";
+    private bool referenceLoadPending;
+    private double referenceLoadAt;
+    public string ReferenceCsvPath
+    {
+        get => referenceCsvPath;
+        set
+        {
+            value ??= "";
+            if (value == referenceCsvPath) return;
+            referenceCsvPath = value;
+            manager?.ClearReference();
+            referenceLoadPending = !string.IsNullOrWhiteSpace(value);
+            referenceLoadAt = Time.unscaledTimeAsDouble + 0.5;
+        }
+    }
     public float noticeSeconds = 5;
     public bool PathFieldFocused { get; private set; }
     public IReadOnlyList<EvaluationNotice> Notices => notices;
@@ -43,7 +75,18 @@ public sealed class EvaluationGameView : MonoBehaviour
     }
 
     public void ExpireNotices(double time) => notices.RemoveAll(n => n.expiresAt <= time);
-    private void Update() => ExpireNotices(Time.unscaledTimeAsDouble);
+    private void Update()
+    {
+        ExpireNotices(Time.unscaledTimeAsDouble);
+        if (referenceLoadPending && manager != null && !manager.Running && Time.unscaledTimeAsDouble >= referenceLoadAt) CommitReferencePath();
+    }
+
+    public void CommitReferencePath()
+    {
+        if (manager == null || manager.Running) return;
+        referenceLoadPending = false;
+        manager.LoadReferenceCsv(ReferenceCsvPath);
+    }
 
     public void ClearPath(bool reference)
     {
@@ -55,7 +98,11 @@ public sealed class EvaluationGameView : MonoBehaviour
     public void ToggleReference()
     {
         if (manager.Running) return;
-        if (manager.Reference == null) { AddNotice("Reference는 아직 연결되지 않았습니다.", EvaluationNoticeKind.Information); return; }
+        if (!manager.ReferenceReady)
+        {
+            AddNotice(manager.ReferenceMatchesAttempt == false ? "Reference 해시 불일치." : "Reference 미연결.", EvaluationNoticeKind.Warning);
+            return;
+        }
         manager.SetReferenceVisible(!manager.ReferenceVisible);
     }
 
@@ -97,14 +144,24 @@ public sealed class EvaluationGameView : MonoBehaviour
     public static Rect LegendRect(float width, float height)
     {
         float s = Scale(width, height), margin = 18 * s;
-        return width >= 800 ? new Rect(width - margin - 162 * s, margin, 162 * s, 76 * s)
-            : new Rect(margin, ControlsRect(width, height).yMax + 8 * s, 162 * s, 76 * s);
+        return width >= 800 ? new Rect(width - margin - 162 * s, margin, 162 * s, 93 * s)
+            : new Rect(margin, ControlsRect(width, height).yMax + 8 * s, 162 * s, 93 * s);
+    }
+    public static Rect EvaluationRect(float width, float height, bool expanded)
+    {
+        float s = Scale(width, height), margin = 18*s;
+        float panelWidth = Mathf.Min(520*s, width-2*margin);
+        float y = Mathf.Max(ControlsRect(width,height).yMax, LegendRect(width,height).yMax) + 12*s;
+        float panelHeight = 244*s;
+        if (expanded) panelHeight += Mathf.Clamp(height - y - panelHeight - 48*s, 0, 210*s);
+        return new Rect(width-margin-panelWidth, y, panelWidth, panelHeight);
     }
     public bool BlocksPointer(Vector2 screenPosition)
     {
         if (manager == null || !manager.showControls) return false;
         Vector2 gui = new(screenPosition.x, Screen.height - screenPosition.y);
-        return ControlsRect(Screen.width, Screen.height).Contains(gui);
+        return ControlsRect(Screen.width, Screen.height).Contains(gui)
+            || EvaluationRect(Screen.width, Screen.height, EvaluationDetailsExpanded).Contains(gui);
     }
 
     private void OnGUI()
@@ -138,6 +195,8 @@ public sealed class EvaluationGameView : MonoBehaviour
         Rect referencePath = PathRect(Screen.width, Screen.height, true);
         GUI.SetNextControlName("EvaluationReferencePath");
         ReferenceCsvPath = GUI.TextField(referencePath, ReferenceCsvPath ?? "", field);
+        if (GUI.GetNameOfFocusedControl() == "EvaluationReferencePath" && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return && !manager.Running)
+        { Event.current.Use(); CommitReferencePath(); }
         if (GUI.Button(ClearRect(Screen.width, Screen.height, true), "X", button)) ClearPath(true);
         if (string.IsNullOrEmpty(ReferenceCsvPath) && GUI.GetNameOfFocusedControl() != "EvaluationReferencePath")
             ShadowLabel(new Rect(referencePath.x + 6 * s, referencePath.y + 5 * s, referencePath.width - 8 * s, referencePath.height), "Reference CSV 경로", text, new Color(0.65f, 0.67f, 0.7f));
@@ -146,6 +205,7 @@ public sealed class EvaluationGameView : MonoBehaviour
         PathFieldFocused = focused == "EvaluationAttemptPath" || focused == "EvaluationReferencePath";
         GUI.enabled = true;
         DrawLegend(text, s);
+        DrawEvaluation(text, s);
         DrawNotices(text, s);
     }
 
@@ -169,14 +229,14 @@ public sealed class EvaluationGameView : MonoBehaviour
         }
         ShadowLabel(new Rect(area.x + 8 * s, area.y + 7 * s, 72 * s, 24 * s), "Reference", text, Color.white);
         Rect track = new Rect(area.x + 85 * s, area.y + 6 * s, 43 * s, 22 * s);
-        GUI.enabled = !manager.Running && manager.Reference != null;
+        GUI.enabled = !manager.Running && manager.ReferenceReady;
         bool next = GUI.Toggle(track, manager.ReferenceVisible, GUIContent.none, GUIStyle.none);
         if (next != manager.ReferenceVisible) ToggleReference();
         GUI.enabled = true;
         Color previous = GUI.color;
-        GUI.color = manager.ReferenceVisible ? new Color(0.32f, 0.7f, 0.5f) : new Color(0.35f, 0.37f, 0.4f);
+        GUI.color = manager.ReferenceVisible ? manager.visualizer.referenceColor : new Color(0.35f, 0.37f, 0.4f);
         GUI.DrawTexture(track, switchTrack);
-        GUI.color = manager.Reference == null ? new Color(0.6f, 0.62f, 0.65f) : Color.white;
+        GUI.color = !manager.ReferenceReady ? new Color(0.6f, 0.62f, 0.65f) : Color.white;
         GUI.DrawTexture(new Rect(track.x + (manager.ReferenceVisible ? 23 : 2) * s, track.y + 2 * s, 18 * s, 18 * s), disc);
         GUI.color = previous;
         ShadowLabel(new Rect(area.x + 136 * s, area.y + 7 * s, 38 * s, 24 * s), manager.ReferenceVisible ? "ON" : "OFF", text, Color.white);
@@ -187,15 +247,105 @@ public sealed class EvaluationGameView : MonoBehaviour
         EnsureDisc();
         Rect area = LegendRect(Screen.width, Screen.height);
         Color original = GUI.color;
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
         {
             float y = area.y + i * 31 * s;
-            GUI.color = i == 0 ? manager.visualizer.baselineColor : manager.visualizer.proposedColor;
+            GUI.color = i == 0 ? manager.visualizer.baselineColor : i == 1 ? manager.visualizer.proposedColor : manager.visualizer.referenceColor;
             GUI.DrawTexture(new Rect(area.x, y + 5 * s, 17 * s, 17 * s), disc);
             GUI.DrawTexture(new Rect(area.x + 26 * s, y + 12 * s, 36 * s, 2 * s), Texture2D.whiteTexture);
             GUI.color = original;
-            ShadowLabel(new Rect(area.x + 72 * s, y, 90 * s, 28 * s), i == 0 ? "Baseline" : "Proposed", text, Color.white);
+            ShadowLabel(new Rect(area.x + 72 * s, y, 90 * s, 28 * s), i == 0 ? "Baseline" : i == 1 ? "Proposed" : "Reference", text, Color.white);
         }
+    }
+
+    private void DrawEvaluation(GUIStyle text, float s)
+    {
+        var result = manager.Evaluation;
+        Rect area = EvaluationRect(Screen.width, Screen.height, EvaluationDetailsExpanded);
+        EnsureEvaluationPanel();
+        var panel = new GUIStyle { border = new RectOffset(10,10,10,10) };
+        panel.normal.background = evaluationPanel;
+        GUI.Box(area, GUIContent.none, panel);
+        var style = new GUIStyle(text) { fontSize = Mathf.RoundToInt(14*s), wordWrap = false, alignment = TextAnchor.MiddleLeft };
+        var title = new GUIStyle(style) { fontSize = Mathf.RoundToInt(16*s), fontStyle = FontStyle.Bold };
+        var muted = new Color(0.71f, 0.75f, 0.81f);
+        float x = area.x+14*s, width = area.width-28*s, y = area.y+10*s;
+        float labelWidth=width*0.50f, cell=width*0.25f;
+        void Label(float px,float py,float w,string value,Color color,GUIStyle labelStyle=null) =>
+            ShadowLabel(new Rect(px,py,w,26*s),value,labelStyle??style,color);
+        void Rule(float py)
+        {
+            Color previous=GUI.color; GUI.color=new Color(0.55f,0.61f,0.7f,0.24f);
+            GUI.DrawTexture(new Rect(x,py,width,1),Texture2D.whiteTexture); GUI.color=previous;
+        }
+        Label(x,y,width,"Reference 기준 평가",Color.white,title);
+        string attempt=manager.LoadedAttempt==null ? "Attempt 미선택" : $"Attempt {manager.LoadedAttempt.Metadata.attempt:000}";
+        Label(x,y+26*s,width,attempt,muted);
+        y+=55*s; Rule(y-2*s);
+        Label(x,y,labelWidth,"지표",muted);
+        EnsureDisc();
+        void Header(float px,string name,Color color)
+        {
+            Color previous=GUI.color; GUI.color=color;
+            GUI.DrawTexture(new Rect(px,y+9*s,9*s,9*s),disc); GUI.color=previous;
+            Label(px+14*s,y,cell-14*s,name,Color.white);
+        }
+        Header(x+labelWidth,"Baseline",manager.visualizer.baselineColor);
+        Header(x+labelWidth+cell,"Proposed",manager.visualizer.proposedColor);
+        string[] names={"궤적 오차 (RMSE)","착지 오차 (Impact Error)","반복 일관성 (Precision)"};
+        double?[] baseline={result.Baseline.Rmse,result.Baseline.ImpactError,null};
+        double?[] proposed={result.Proposed.Rmse,result.Proposed.ImpactError,null};
+        for(int i=0;i<3;i++)
+        {
+            y+=32*s; Rule(y-2*s);
+            Label(x,y,labelWidth,names[i],Color.white);
+            int better=LowerError(baseline[i],proposed[i]);
+            void Value(float px,double? v,bool highlight)
+            {
+                var valueStyle=new GUIStyle(style) { fontStyle=highlight?FontStyle.Bold:FontStyle.Normal };
+                Label(px,y,cell,(highlight?"↓ ":"")+MetricText(v),!v.HasValue?UnavailableColor:highlight?BetterErrorColor:Color.white,valueStyle);
+            }
+            Value(x+labelWidth,baseline[i],better<0);
+            Value(x+labelWidth+cell,proposed[i],better>0);
+        }
+        y+=31*s; Rule(y);
+        var foot=new GUIStyle(style) { fontSize=Mathf.RoundToInt(12*s), alignment=TextAnchor.MiddleRight };
+        Label(x,y+2*s,width,"오차는 작을수록 좋음",muted,foot);
+        var toggleStyle=new GUIStyle(style) { fontSize=Mathf.RoundToInt(14*s) };
+        MakePassive(toggleStyle,Color.white);
+        Rect toggle=new Rect(x,area.y+210*s,width,28*s);
+        if(GUI.Button(toggle,(EvaluationDetailsExpanded?"▾":"▸")+"  평가 상세",toggleStyle)) ToggleEvaluationDetails();
+        if(!EvaluationDetailsExpanded) return;
+        var detailStyle=new GUIStyle(style) { wordWrap=true, fontSize=Mathf.RoundToInt(13*s), alignment=TextAnchor.UpperLeft };
+        string Seconds(double? v)=>v.HasValue?v.Value.ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+" s":"N/A";
+        string detail=result.Status+"\nBaseline: "+result.Baseline.Status+" / Proposed: "+result.Proposed.Status
+            +"\n"+result.Window+"\n비행 시간  B "+Seconds(result.Baseline.FlightSeconds)+" / P "+Seconds(result.Proposed.FlightSeconds)
+            +"\nReference 비행: "+Seconds(result.ReferenceFlightSeconds)+"\n"+TrajectoryEvaluationResult.Coordinates
+            +"\nPrecision: 통제된 반복 실험 데이터 필요 · 현재 N/A";
+        Rect viewport=new Rect(x,area.y+244*s,width,Mathf.Max(0,area.height-252*s));
+        if(viewport.height<=0) return;
+        Rule(viewport.y-5*s);
+        float contentWidth=width-18*s;
+        float contentHeight=detailStyle.CalcHeight(new GUIContent(detail),contentWidth)+8*s;
+        evaluationDetailScroll=GUI.BeginScrollView(viewport,evaluationDetailScroll,new Rect(0,0,contentWidth,contentHeight));
+        ShadowLabel(new Rect(0,0,contentWidth,contentHeight),detail,detailStyle,muted);
+        GUI.EndScrollView();
+    }
+
+    private void EnsureEvaluationPanel()
+    {
+        if(evaluationPanel!=null) return;
+        const int size=32; const float radius=8;
+        evaluationPanel=new Texture2D(size,size,TextureFormat.RGBA32,false) { filterMode=FilterMode.Bilinear };
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++)
+        {
+            float cx=Mathf.Clamp(x,radius,size-1-radius),cy=Mathf.Clamp(y,radius,size-1-radius);
+            float distance=Vector2.Distance(new Vector2(x,y),new Vector2(cx,cy));
+            Color fill=new Color(0.055f,0.075f,0.105f,0.86f);
+            bool border=x==0 || y==0 || x==size-1 || y==size-1 || distance>radius-1;
+            evaluationPanel.SetPixel(x,y,distance>radius?Color.clear:border?new Color(0.38f,0.45f,0.55f,0.65f):fill);
+        }
+        evaluationPanel.Apply();
     }
 
     private void EnsureDisc()
@@ -247,5 +397,5 @@ public sealed class EvaluationGameView : MonoBehaviour
     }
     private void OnDisable() { PathFieldFocused = false; if (manager != null) manager.Notice -= AddNotice; }
     private void OnEnable() { if (manager != null) { manager.Notice -= AddNotice; manager.Notice += AddNotice; } }
-    private void OnDestroy() { if (font != null) Destroy(font); if (disc != null) Destroy(disc); if (switchTrack != null) Destroy(switchTrack); }
+    private void OnDestroy() { if (font != null) Destroy(font); if (disc != null) Destroy(disc); if (switchTrack != null) Destroy(switchTrack); if (evaluationPanel != null) Destroy(evaluationPanel); }
 }

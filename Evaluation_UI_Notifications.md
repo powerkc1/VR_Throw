@@ -1,5 +1,7 @@
 # Evaluation UI 수정 및 알림 목록
 
+작업 3-A 갱신: 이제 Reference 경로 입력 후 Enter/0.5초 대기로 실제 CSV를 로딩하고 OFF/ON으로 보라색 궤적을 표시한다. 경로 수정/X는 이전 데이터를 제거한다. 새 알림은 Reference CSV 불러오기 완료(초록), 해시 일치(초록), 해시 불일치/대응 미확인(노랑), Reference CSV 경로·형식·읽기 오류(빨강)다. 해시 불일치이면 ON을 막는다. Reference ON 재생은 각 궤적 Release=0 표시 시계다. 아래 Reference 로딩 미구현 설명은 과거 기록이며 최신 상세는 `Reference_3A_Report.md`를 우선한다. 정량 평가는 여전히 미구현이다.
+
 2026-10-25. 이 문서가 이전 Game View 보고서의 Reference 버튼·번호 알림·상시 알림 설명보다 우선한다.
 
 ## 최종 3행 UI / A시안 Impact 반영

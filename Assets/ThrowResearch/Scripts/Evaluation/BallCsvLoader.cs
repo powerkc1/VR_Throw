@@ -3,10 +3,41 @@ using System;
 using System.IO;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
+using System.Text;
 using UnityEngine;
 
 public class BallCsvLoader : MonoBehaviour
 {
+    // Hold a read lock across parsing and hashing: the hash describes the same bytes
+    // that supplied the displayed data, even if another program wants to rewrite them.
+    public BallTrajectoryData LoadReference(string path, out string sha256)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using (var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, true))
+        {
+            string header = reader.ReadLine();
+            if (header == null || header.Split(',').Length != 23)
+                throw new InvalidDataException("Reference는 기존 Ball CSV의 23열이어야 합니다.");
+        }
+        var data = Load(path); // Existing numeric, quaternion, timestamp and flag validation.
+        int releases = 0, impacts = 0;
+        foreach (var row in data.Samples)
+        {
+            if (row.isHeld) throw new InvalidDataException("Reference에는 Held 행을 사용할 수 없습니다.");
+            if (row.releaseEvent) releases++;
+            if (row.impactEvent) impacts++;
+        }
+        if (releases != 1 || impacts != 1 || !data.Samples[0].releaseEvent
+            || !data.Samples[data.Samples.Count - 1].impactEvent || data.Segments.Count != 1
+            || !data.Segments[0].Impact.HasValue || data.Samples[data.Samples.Count - 1].time <= data.Samples[0].time)
+            throw new InvalidDataException("Reference는 첫 행 release 1회부터 마지막 행 impact 1회까지의 비행이어야 합니다.");
+        stream.Position = 0;
+        using var hash = SHA256.Create();
+        sha256 = BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        return data;
+    }
+
     public EvaluationAttemptInput ResolveAttempt(string folderPath)
     {
         if (string.IsNullOrWhiteSpace(folderPath)) throw new InvalidDataException("Attempt 폴더 경로를 지정해 주세요.");

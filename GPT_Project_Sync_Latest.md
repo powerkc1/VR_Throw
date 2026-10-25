@@ -1,4 +1,22 @@
+## 평가 UI A시안 적용
+
+평가 영역을 화면 오른쪽 기존 범례 아래의 반투명 패널로 이동했다. 기본 표는 `궤적 오차 (RMSE)`, `착지 오차 (Impact Error)`, `반복 일관성 (Precision)` 세 행이며 Precision은 현재 양쪽 N/A다. 헤더 Baseline/Proposed와 궤적 식별 색은 유지한다. 양쪽 모두 유효한 오차가 있고 표시값이 다르면 작은 값만 청록색·굵게·↓로 강조한다. 표시 소수 3자리 동률 및 N/A에는 강조하지 않는다. 이는 현재 단일 Attempt 오차 비교이며 통계적 우수성 판정이 아니다.
+
+`▸ 평가 상세`는 기본 접힘이다. 클릭하면 평가 상태·공통 구간/표본 수·시간 간격·비행 시간·좌표계 제한·Precision N/A 이유를 펼치고, 짧은 창에서는 상세 영역을 스크롤한다. 상세 접기/펼치기는 계산이나 Replay를 다시 실행하지 않는다. 평가 패널 위에서는 자유 카메라의 우클릭 조작 시작을 차단한다. 기존 왼쪽 입력/Reference/CSV Load/Replay 및 알림은 유지한다.
+
+구현 변경은 EvaluationGameView.cs와 기존 ReferenceCsvChecks.cs뿐이며 Scene·알고리즘·평가 계산·CSV는 바꾸지 않았다. 기존 미커밋 작업은 보존했다.
+
+# 작업 3-B 최신 갱신
+
+Reference·Attempt의 해시 대응이 확인되면 Baseline/Algorithm C의 Trajectory RMSE, 실제 XZ Impact Error, 비행 시간 및 비교 구간/표본 수를 Game View에 표시한다. Release 기준 0.020초 균일 격자와 선형 보간으로 완료된 세 궤적의 공통 구간을 비교한다. 최소 3표본, 외삽 없음. 004·008은 C가 미완료 N/A이며 Baseline은 별도 개별 평가다. 원본 world 좌표 직접 비교이며 실행 간 원점 동일성은 확정하지 못했다. Reference 표시 OFF/ON 및 Replay는 평가와 독립이다. 경로/Attempt/Reference 변경은 결과를 무효화·갱신한다. 알고리즘·Held pose·물리·Scene·CSV는 변경하지 않았다. 정량 평가 미구현이라는 아래 역사 설명은 이제 적용하지 않는다. Precision은 여전히 미구현이다. 실제 수치·정의·테스트/제약은 루트 `Reference_3B_Report.md` 참고.
+
 # GPT 동기화 — 현재 구현 요약
+
+## 작업 3-A 후속 갱신
+
+Reference CSV 실제 로딩/검증과 보라색 궤적을 연결했다. 기존 Reference 경로에 단일 CSV를 입력하고 Enter 또는 0.5초 대기 후 로드하며 OFF/ON으로 표시한다. 23열·단일 release→impact·Held 없음 검증과 실제 SHA 계산을 수행한다. 001~010 metadata 모두 실제 파일의 해시와 일치했다. 경로 수정/X는 즉시 이전 Reference를 제거하고, Attempt 변경은 해시를 재확인한다. 불일치이면 OFF·비활성이다. metadata의 타 PC 경로는 사용하지 않는다.
+
+Reference는 Replay와 독립된 정적 목표다. ON은 전체 궤적과 마커 표시, OFF는 숨김이며 움직이는 Reference 공은 없다. ON/OFF는 Baseline/Proposed의 재생 시작·진행·종료 시점에 영향을 주지 않는다. 원본 좌표/시간, 알고리즘/History·물리·Proposed 저장은 바꾸지 않는다. Reference OFF로 시작한 기존 Replay는 유지한다. Reference 오류는 Baseline/Proposed를 지우지 않는다. 004·008은 여전히 미완료다. 아래 Reference 로딩 미구현 설명보다 이 갱신과 `Reference_3A_Report.md`를 우선한다. **정량 평가·초기 ThrowState 비교는 작업 3-B로 남았고, 10개 Attempt를 Precision 반복 실험으로 취급하지 않는다.**
 
 기준일: 2026-10-25. 현재 로컬 작업공간 기준이며, 아래 변경이 모두 커밋·원격 반영됐다는 의미는 아니다. 기존 동기화 문서는 역사 기록으로 보존한다. 최신 UI/표시 동작은 이 문서를 우선한다.
 

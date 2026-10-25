@@ -1005,7 +1005,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BallTrajectoryVisualizer
   baselineColor: {r: 0.32, g: 0.84, b: 0.54, a: 1}
   proposedColor: {r: 1, g: 0.45, b: 0.1, a: 1}
-  referenceColor: {r: 0.35, g: 0.7, b: 1, a: 1}
+  referenceColor: {r: 0.72, g: 0.46, b: 0.95, a: 1}
   lineWidth: 0.012
   markerRadius: 0.04
   lineMaterial: {fileID: 0}
