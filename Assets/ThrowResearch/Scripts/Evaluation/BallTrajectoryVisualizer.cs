@@ -26,6 +26,111 @@ public class BallTrajectoryVisualizer : MonoBehaviour
     private bool simulationVisible;
     private bool playbackEnabled;
     private Plane impactFloor = new Plane(Vector3.up, Vector3.zero);
+    private MaterialPropertyBlock appearance;
+    private readonly float[] legendOpacity = { 1, 1, 1 };
+    private readonly float[] fadeStart = { 1, 1, 1 };
+    private float fadeElapsed = 0.30f;
+    public string LegendFocus { get; private set; }
+    private static int CategoryIndex(string key) => key=="Baseline" || key.StartsWith("Baseline#",StringComparison.Ordinal)
+        ? 0 : IsProposedKey(key) ? 1 : 2;
+    public float OpacityForKey(string key) => legendOpacity[CategoryIndex(key)];
+    public void SetLegendFocus(string category)
+    {
+        if(category!="Baseline" && category!="Proposed" && category!="Reference") category=null;
+        if(category==LegendFocus) return;
+        LegendFocus=category;
+        Array.Copy(legendOpacity,fadeStart,3);
+        fadeElapsed=0;
+    }
+    public void AdvanceLegendFade(float deltaSeconds)
+    {
+        if(fadeElapsed>=0.30f) return;
+        fadeElapsed=Mathf.Min(0.30f,fadeElapsed+Mathf.Max(0,deltaSeconds));
+        float t=Mathf.SmoothStep(0,1,fadeElapsed/0.30f);
+        for(int i=0;i<3;i++)
+        {
+            string category=i==0?"Baseline":i==1?"Proposed":"Reference";
+            legendOpacity[i]=Mathf.Lerp(fadeStart[i],LegendFocus==null || LegendFocus==category?1:0.10f,t);
+        }
+        foreach(string key in data.Keys) ApplyAppearance(key);
+    }
+    public void ResetLegendFocus()
+    {
+        LegendFocus=null; fadeElapsed=0.30f;
+        for(int i=0;i<3;i++) legendOpacity[i]=fadeStart[i]=1;
+        foreach(string key in data.Keys) ApplyAppearance(key);
+    }
+
+    private void ApplyAppearance(string key)
+    {
+        appearance ??= new MaterialPropertyBlock();
+        Color color=TrajectoryColor(key); color.a*=OpacityForKey(key);
+        void Tint(Renderer renderer,Color tint)
+        {
+            appearance.Clear(); appearance.SetColor("_BaseColor",tint); appearance.SetColor("_Color",tint);
+            renderer.SetPropertyBlock(appearance);
+        }
+        foreach(var view in views[key])
+        {
+            view.line.startColor=view.line.endColor=color;
+            Tint(view.release.GetComponent<Renderer>(),new Color(color.r*0.4f,color.g*0.4f,color.b*0.4f,color.a));
+            if(view.impact!=null) Tint(view.impact.GetComponent<Renderer>(),color);
+        }
+        if(playbackBalls.TryGetValue(key,out var ballView)) Tint(ballView.GetComponent<Renderer>(),color);
+    }
+
+    private void LateUpdate() => AdvanceLegendFade(Time.unscaledDeltaTime);
+
+    private Material DefaultLineMaterial()
+    {
+        if(ownedMaterial==null)
+        {
+            var shader=Shader.Find("Universal Render Pipeline/Particles/Unlit")??Shader.Find("Sprites/Default");
+            ownedMaterial=new Material(shader);
+            EnableTransparency(ownedMaterial);
+        }
+        return ownedMaterial;
+    }
+
+    private static Material MarkerMaterial(Color color,bool lit=false)
+    {
+        var material=new Material(Shader.Find(lit?"Universal Render Pipeline/Lit":"Universal Render Pipeline/Unlit")??Shader.Find("Sprites/Default"));
+        material.color=color;
+        EnableTransparency(material);
+        return material;
+    }
+    private static void EnableTransparency(Material material)
+    {
+        if(material.HasProperty("_Surface"))
+        {
+            material.SetFloat("_Surface",1); material.SetFloat("_SrcBlend",(float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend",(float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); material.SetFloat("_ZWrite",0);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); material.SetOverrideTag("RenderType","Transparent");
+            material.renderQueue=(int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+    }
+    private static bool IsProposedKey(string key) => key == "Proposed" || key.StartsWith("Proposed#", StringComparison.Ordinal);
+    private Color TrajectoryColor(string key) => key == "Baseline" || key.StartsWith("Baseline#", StringComparison.Ordinal)
+        ? baselineColor : IsProposedKey(key) ? proposedColor : referenceColor;
+
+    // Discard batch-only views when a group is replaced or single viewing resumes.
+    public void ClearGroupTrajectories()
+    {
+        var keys = new List<string>(views.Keys);
+        foreach (string key in keys)
+        {
+            if (!key.Contains("#")) continue;
+            foreach (var view in views[key])
+            {
+                foreach (var marker in new[] { view.release, view.impact })
+                    if (marker != null) foreach (var material in marker.GetComponent<Renderer>().sharedMaterials) Destroy(material);
+                view.root.SetActive(false); Destroy(view.root);
+            }
+            views.Remove(key); data.Remove(key);
+            if (playbackBalls.TryGetValue(key,out var ballView))
+            { ballView.SetActive(false); Destroy(ballView.GetComponent<Renderer>().sharedMaterial); Destroy(ballView); playbackBalls.Remove(key); }
+        }
+    }
 
     public void ConfigureImpactFloor(Transform floor)
     {
@@ -61,6 +166,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
 
     public void ClearTrajectories()
     {
+        ResetLegendFocus();
         releaseAligned = false;
         playbackEnabled = false;
         foreach (var list in views.Values) foreach (var view in list) view.root.SetActive(false);
@@ -96,7 +202,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
     {
         data[key] = trajectory;
         if (!views.TryGetValue(key, out var list)) views[key] = list = new List<SegmentView>();
-        Color color = key == "Baseline" ? baselineColor : key == "Proposed" ? proposedColor : referenceColor;
+        Color color = TrajectoryColor(key);
         if (!playbackBalls.ContainsKey(key))
         {
             var playbackBall = Marker(gameObject, color, "Playback Ball");
@@ -112,13 +218,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             var line = root.AddComponent<LineRenderer>();
             line.useWorldSpace = true;
             line.startWidth = line.endWidth = lineWidth;
-            if (lineMaterial == null && ownedMaterial == null)
-            {
-                Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-                if (shader == null) throw new InvalidOperationException("Assign a trajectory material.");
-                ownedMaterial = new Material(shader);
-            }
-            line.sharedMaterial = lineMaterial != null ? lineMaterial : ownedMaterial;
+            line.sharedMaterial = lineMaterial != null ? lineMaterial : DefaultLineMaterial();
             line.startColor = line.endColor = color;
             Color releaseColor = new Color(color.r * 0.4f, color.g * 0.4f, color.b * 0.4f, color.a);
             list.Add(new SegmentView { root = root, line = line, release = Marker(root, releaseColor, "Release") });
@@ -137,7 +237,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
         collider.enabled = false;
         Destroy(collider);
         var renderer = marker.GetComponent<Renderer>();
-        renderer.material.color = color;
+        renderer.sharedMaterial = MarkerMaterial(color,true);
         return marker;
     }
 
@@ -181,7 +281,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             var view = list[i];
             if (i >= trajectory.Segments.Count) { view.root.SetActive(false); continue; }
             var segment = trajectory.Segments[i];
-            bool incomplete = key == "Proposed" && IsIncompleteFlight(segment);
+            bool incomplete = IsProposedKey(key) && IsIncompleteFlight(segment);
             bool visible = (IsVisibleFlight(segment) || incomplete) && segment.Release.time <= visibleTime;
             view.root.SetActive(visible);
             if (!visible) continue;
@@ -200,7 +300,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             // from a previously completed trial stays hidden on an incomplete trial.
             if (impact && view.impact == null)
             {
-                Color color = key == "Baseline" ? baselineColor : key == "Proposed" ? proposedColor : referenceColor;
+                Color color = TrajectoryColor(key);
                 view.impact = ImpactMarker(view.root, color, color);
             }
             if (view.impact != null) view.impact.SetActive(impact);
@@ -209,6 +309,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             if (impact) view.impact.transform.SetPositionAndRotation(impactFloor.ClosestPointOnPlane(segment.Impact.Value.impactPosition),
                 Quaternion.FromToRotation(Vector3.up, impactFloor.normal));
         }
+        if(LegendFocus!=null || fadeElapsed<0.30f) ApplyAppearance(key);
     }
 
     private GameObject ImpactMarker(GameObject parent, Color ringColor, Color crossColor)
@@ -250,8 +351,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
         marker.transform.localScale = new Vector3(playbackBallSize.x, 1, playbackBallSize.z);
         marker.GetComponent<MeshFilter>().sharedMesh = impactMesh;
         var renderer = marker.GetComponent<MeshRenderer>();
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
-        renderer.sharedMaterials = new[] { new Material(shader) { color = ringColor }, new Material(shader) { color = crossColor } };
+        renderer.sharedMaterials = new[] { MarkerMaterial(ringColor), MarkerMaterial(crossColor) };
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         return marker;
@@ -262,7 +362,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
         double visibleTime = DisplayTime(key);
         GameObject display = playbackBalls[key];
         int index = SampleIndex(data[key], visibleTime);
-        if (!playbackEnabled || double.IsInfinity(visibleTime) || (key == "Proposed" && simulationVisible)
+        if (!playbackEnabled || double.IsInfinity(visibleTime) || (IsProposedKey(key) && simulationVisible)
             || (index >= 0 && data[key].Samples[index].impactEvent)
             || !TryGetPlaybackPose(data[key], visibleTime, out Pose pose))
         {

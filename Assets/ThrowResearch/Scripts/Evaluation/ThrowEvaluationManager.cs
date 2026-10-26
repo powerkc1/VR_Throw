@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
@@ -40,8 +41,27 @@ public class ThrowEvaluationManager : MonoBehaviour
     public event Action<string, EvaluationNoticeKind> Notice;
     public EvaluationGameView GameView { get; private set; }
     public EvaluationFreeCamera FreeCamera { get; private set; }
+    public EvaluationAttemptGroup AttemptGroup { get; private set; }
     public TrajectoryEvaluationResult Evaluation { get; private set; } = TrajectoryEvaluation.Evaluate(null, null, null, false);
-    private void RefreshEvaluation() => Evaluation = TrajectoryEvaluation.Evaluate(Reference, Baseline, Proposed, ReferenceMatchesAttempt == true);
+    private void RefreshEvaluation()
+    {
+        if (AttemptGroup != null && AttemptGroup.ShowingAll) { SetGroupEvaluation(); return; }
+        Evaluation = TrajectoryEvaluation.Evaluate(Reference, Baseline, Proposed, ReferenceMatchesAttempt == true);
+    }
+    internal void SetGroupEvaluation()
+    {
+        Evaluation = TrajectoryEvaluation.EvaluateGroup(AttemptGroup.Attempts,Reference,ReferenceSha256);
+    }
+    internal void ReportGroupNotice(string text, EvaluationNoticeKind kind=EvaluationNoticeKind.Information) => Notify(text,kind);
+    internal void StopRecordedPlayback() => ShowAllCore(false);
+    internal void RefreshGroupObservation() => RefreshObservationBounds();
+    internal void SetGroupOutputDirectory(string directory) => groupOutputDirectory=directory;
+    internal void ResetGroupInput()
+    {
+        groupOutputDirectory=null;
+        ResetLoadedInputs();
+        visualizer.ClearGroupTrajectories();
+    }
 
     public bool ReferenceVisible { get; private set; }
     public string LoadedReferencePath { get; private set; }
@@ -61,8 +81,9 @@ public class ThrowEvaluationManager : MonoBehaviour
     public ProposedReplayResult ProposedRun { get; private set; }
     // Test harness override is intentionally not serialized or shown in the Inspector.
     private string replayOutputDirectoryOverride;
+    private string groupOutputDirectory;
     public string ProposedOutputDirectory => string.IsNullOrEmpty(replayOutputDirectoryOverride)
-        ? Path.Combine(Application.persistentDataPath, "ProposedTelemetry") : replayOutputDirectoryOverride;
+        ? groupOutputDirectory ?? Path.Combine(Application.persistentDataPath, "ProposedTelemetry") : replayOutputDirectoryOverride;
     private bool attemptAlgorithmRun;
     private double runStartTime;
     private int replayInputIndex;
@@ -110,6 +131,8 @@ public class ThrowEvaluationManager : MonoBehaviour
         foreach (var environment in physicsEnvironment)
             if (environment.GetComponent<MeshCollider>() != null && environment.layer == LayerMask.NameToLayer("Floor"))
                 visualizer.ConfigureImpactFloor(environment.transform);
+        AttemptGroup = GetComponent<EvaluationAttemptGroup>() ?? gameObject.AddComponent<EvaluationAttemptGroup>();
+        AttemptGroup.Initialize(this);
         GameView = GetComponent<EvaluationGameView>() ?? gameObject.AddComponent<EvaluationGameView>();
         GameView.Initialize(this);
         if (ResolveEvaluationCamera())
@@ -503,14 +526,16 @@ public class ThrowEvaluationManager : MonoBehaviour
     public void SetReference(BallTrajectoryData reference)
     {
         Reference = reference;
-        Evaluation = TrajectoryEvaluation.Evaluate(null, null, null, false);
         ReferenceVisible = false;
         LoadedReferencePath = reference?.SourcePath;
         ReferenceSha256 = null;
         ReferenceMatchesAttempt = null;
         ReferenceStatus = reference == null ? "Reference 미연결" : "Reference 대응 미확인";
+        RefreshEvaluation();
+        AttemptGroup?.RefreshPrecision();
         visualizer.SetTrajectory("Reference", EmptyTrajectory());
         RefreshObservationBounds();
+        AttemptGroup?.RefreshReference();
     }
 
     private static BallTrajectoryData EmptyTrajectory() => new BallTrajectoryData(null, Array.Empty<BallTrajectorySample>());
@@ -556,6 +581,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         }
         RefreshEvaluation();
         Notify(ReferenceStatus + ".", ReferenceMatchesAttempt == true ? EvaluationNoticeKind.Success : EvaluationNoticeKind.Warning);
+        AttemptGroup?.RefreshPrecision();
     }
 
     public void SetReferenceVisible(bool visible)
@@ -879,7 +905,10 @@ public class ThrowEvaluationManager : MonoBehaviour
             if (environment.GetComponent<MeshCollider>() != null) continue;
             foreach (var renderer in environment.GetComponentsInChildren<Renderer>()) observationBounds.Encapsulate(renderer.bounds);
         }
-        foreach (var trajectory in new[] { Baseline, Proposed, ReferenceVisible ? Reference : null })
+        var trajectories = AttemptGroup != null && AttemptGroup.ShowingAll
+            ? AttemptGroup.Attempts.SelectMany(a=>new[] { a.Baseline,a.Proposed }).Concat(new[] { ReferenceVisible ? Reference : null })
+            : new[] { Baseline, Proposed, ReferenceVisible ? Reference : null }.AsEnumerable();
+        foreach (var trajectory in trajectories)
         {
             if (trajectory == null) continue;
             // Held motion is now displayed too; keep it inside the observation frame.
@@ -887,7 +916,8 @@ public class ThrowEvaluationManager : MonoBehaviour
                 if (sample.isHeld) observationBounds.Encapsulate(sample.position);
             foreach (var segment in trajectory.Segments)
             {
-                if (trajectory == Proposed && !BallTrajectoryVisualizer.IsVisibleFlight(segment)
+                bool proposed = trajectory == Proposed || AttemptGroup != null && AttemptGroup.ShowingAll && AttemptGroup.Attempts.Any(a=>a.Proposed==trajectory);
+                if (proposed && !BallTrajectoryVisualizer.IsVisibleFlight(segment)
                     && !(frameIncompleteTrajectory && BallTrajectoryVisualizer.IsIncompleteFlight(segment))) continue;
                 foreach (var sample in segment.Samples) observationBounds.Encapsulate(sample.position);
                 if (segment.Impact.HasValue) observationBounds.Encapsulate(segment.Impact.Value.impactPosition);

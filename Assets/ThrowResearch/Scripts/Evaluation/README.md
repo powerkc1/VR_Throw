@@ -1,3 +1,19 @@
+## 최신: 전체 보기 평균 오차
+
+전체 보기에서 Attempt별 기존 RMSE와 실제 XZ 착지 오차를 각각 동일 가중치로 산술평균한다. 전체 표본을 합친 RMSE가 아니다. N/A·해시 불일치는 제외하고 상세에 유효 개수·제외·각 비교 구간을 표시한다. 양 조건의 유효 Attempt 집합이 다르면 우열 강조를 하지 않는다. 개별 평가는 유지하고 Precision은 기존 묶음 RMS 반경을 사용한다. 현재 B 10개/P 8개이며 아래 전체 보기 N/A 안내는 과거 상태다. 정의·수치·검증·한계는 `Group_Error_Mean_Report.md`를 우선한다.
+
+## 최신: 선 스타일 원복·Hover 애니메이션
+
+선 굵기 축소/테두리/가장자리 전용 셰이더/거리 보정/끝·코너 변경을 취소하고 기존 LineRenderer 굵기·재질·점선을 복원했다. 전체 보기 Hover는 약 0.3초 SmoothStep으로 다른 종류를 불투명도 10%까지 낮추며, 범례의 점·선·글자도 같은 전환을 사용한다. 벗어나면 서서히 복원하고 빠른 Hover 변경은 현재 알파부터 전환한다. 단일 보기/새 입력은 즉시 초기화한다. Precision과 CSV/물리는 유지한다. 아래 가는 선/30% 안내는 과거 상태이며 최신 정의는 `Precision_Visual_Update_Report.md`를 따른다.
+
+## 최신: 선 가시성·범례 Hover·묶음 Precision
+
+가는 색상 중심선/미세한 어두운 테두리/가장자리 보정 URP 재질과 거리별 최소 화면 두께를 연결했다. 전체 보기에서 범례 각 행 Hover는 다른 종류를 불투명도 30%로 낮추며, 벗어나거나 단일 보기로 복귀하면 원복한다. Precision은 각 조건의 실제 Impact 평균점 기준 XZ RMS 반경(m), 분모 N, 최소 유효 2개다. 각 Attempt의 Reference 해시 대응을 검사하며 미완료를 제외한다. 실제 검증값은 B=1.224900771m (10/10), P=0.821297662m (8/10, 004·008 제외)다. 유효 집합이 달라 우열 강조하지 않는다. 단일 선택에서도 Precision은 현재 묶음 통계이며, 통제된 반복 실험으로 입증한 결과가 아니다. 기존 Precision 미구현 안내보다 이 내용이 우선한다. 자세한 정의·파일·검증은 `Precision_Visual_Update_Report.md` 참고.
+
+## 묶음 입력 최신 갱신
+
+CSV Load는 ThrowTelemetry 같은 상위 묶음 폴더와 단일 Attempt 폴더를 모두 지원한다. Reference → CSV Load → Show All Trajectories → Replay 순서이며 새 버튼 옆 드롭다운에서 개별 Attempt를 선택한다. 묶음은 기존 알고리즘/물리를 순차 실행하고 결과를 `<묶음명>_Proposed CSV`에 준비한다. 기존 ProposedTelemetry 결과는 검증 후 복사 재사용하며 덮어쓰지 않는다. 단일 입력은 기존 저장 경로를 유지한다. 전체 보기는 명시적 버튼으로만 켜지고, 전체 Replay는 Release 기준 표시용 Ball CSV 재생이며 Reference는 정적이다. 기본은 단일 보기다. 전체 보기의 단일 Attempt 점수는 N/A이며 Precision은 미구현이다. metadata 없는 항목은 기존 검증대로 오류 보고 후 건너뛴다. 상세/테스트/제약은 `Group_Evaluation_Report.md` 참고.
+
 ## 평가 UI A시안 적용
 
 평가 영역을 화면 오른쪽 기존 범례 아래의 반투명 패널로 이동했다. 기본 표는 `궤적 오차 (RMSE)`, `착지 오차 (Impact Error)`, `반복 일관성 (Precision)` 세 행이며 Precision은 현재 양쪽 N/A다. 헤더 Baseline/Proposed와 궤적 식별 색은 유지한다. 양쪽 모두 유효한 오차가 있고 표시값이 다르면 작은 값만 청록색·굵게·↓로 강조한다. 표시 소수 3자리 동률 및 N/A에는 강조하지 않는다. 이는 현재 단일 Attempt 오차 비교이며 통계적 우수성 판정이 아니다.

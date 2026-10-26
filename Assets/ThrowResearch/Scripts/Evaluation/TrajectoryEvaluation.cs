@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using UnityEngine;
 
 // Outcome-only calculations. Never supplies data to the replay adapter or physics.
 public sealed class TrajectoryScore
 {
     public double? Rmse, ImpactError, FlightSeconds;
+    public int RmseCount, ImpactCount, FlightCount;
     public string Status = "계산 불가";
 }
 
@@ -15,6 +18,8 @@ public sealed class TrajectoryEvaluationResult
     public double? ReferenceFlightSeconds, CommonEnd, GridEnd;
     public int SampleCount;
     public string Status, Window;
+    public bool IsGroupMean, RmseMeansComparable, ImpactMeansComparable;
+    public string AggregationDetails;
     public const double Step = 0.02;
     public const string Coordinates = "원본 월드 좌표 직접 비교 · 실행 간 원점/방향 동일성 미확정";
 }
@@ -63,9 +68,52 @@ public static class TrajectoryEvaluation
         return result;
     }
 
+    // Macro-average: every eligible Attempt contributes one score, irrespective
+    // of flight duration or sample count. Never pool positions across attempts.
+    public static TrajectoryEvaluationResult EvaluateGroup(IReadOnlyList<EvaluationGroupAttempt> attempts,
+        BallTrajectoryData reference,string referenceHash)
+    {
+        var rows=attempts.Select(a=>(attempt:a,score:Evaluate(reference,a.Baseline,a.Proposed,
+            reference!=null && !string.IsNullOrWhiteSpace(referenceHash)
+            && string.Equals(referenceHash,a.ReferenceHash?.Trim(),StringComparison.OrdinalIgnoreCase)))).ToArray();
+        var result=new TrajectoryEvaluationResult { IsGroupMean=true,
+            Status="전체 보기 · Attempt별 오차의 산술평균 (동일 가중치)",
+            Window="각 Attempt의 기존 Release 정렬·공통 구간 유지 · Δt=0.020s" };
+        double? Average(IEnumerable<double?> values)
+        {
+            var valid=values.Where(v=>v.HasValue).Select(v=>v.Value).ToArray();
+            return valid.Length>0?valid.Average():(double?)null;
+        }
+        void Set(TrajectoryScore target,bool proposed)
+        {
+            var scores=rows.Select(r=>proposed?r.score.Proposed:r.score.Baseline).ToArray();
+            target.Rmse=Average(scores.Select(s=>s.Rmse)); target.RmseCount=scores.Count(s=>s.Rmse.HasValue);
+            target.ImpactError=Average(scores.Select(s=>s.ImpactError)); target.ImpactCount=scores.Count(s=>s.ImpactError.HasValue);
+            target.FlightSeconds=Average(scores.Select(s=>s.FlightSeconds)); target.FlightCount=scores.Count(s=>s.FlightSeconds.HasValue);
+            target.Status=$"RMSE {target.RmseCount}/{attempts.Count}, Impact {target.ImpactCount}/{attempts.Count}";
+        }
+        Set(result.Baseline,false); Set(result.Proposed,true);
+        result.ReferenceFlightSeconds=rows.Select(r=>r.score.ReferenceFlightSeconds).FirstOrDefault(v=>v.HasValue);
+        bool SameSet(bool impact) => rows.Where(r=>(impact?r.score.Baseline.ImpactError:r.score.Baseline.Rmse).HasValue).Select(r=>r.attempt.Folder)
+            .SequenceEqual(rows.Where(r=>(impact?r.score.Proposed.ImpactError:r.score.Proposed.Rmse).HasValue).Select(r=>r.attempt.Folder));
+        result.RmseMeansComparable=result.Baseline.RmseCount>0 && SameSet(false);
+        result.ImpactMeansComparable=result.Baseline.ImpactCount>0 && SameSet(true);
+        var detail=new StringBuilder("평균 RMSE = Σ(Attempt RMSE)/유효 Attempt 수 · 전체 점을 합친 RMSE가 아님");
+        detail.Append($"\nRMSE 제외 B {attempts.Count-result.Baseline.RmseCount}, P {attempts.Count-result.Proposed.RmseCount}");
+        detail.Append($"\nImpact 제외 B {attempts.Count-result.Baseline.ImpactCount}, P {attempts.Count-result.Proposed.ImpactCount}");
+        if(!result.RmseMeansComparable || !result.ImpactMeansComparable)
+            detail.Append("\n유효 집합 다름/계산 불가 · 해당 평균의 우열 강조 안 함");
+        detail.Append("\nAttempt별 구간 길이는 다를 수 있음 · 일부 짧은 비행에만 유리한 해석 주의");
+        foreach(var row in rows)
+            detail.Append("\n").Append(row.attempt.Label).Append(": ").Append(row.score.Window?.Replace("\n"," · "))
+                .Append(" / B ").Append(row.score.Baseline.Status).Append(" / P ").Append(row.score.Proposed.Status);
+        result.AggregationDetails=detail.ToString();
+        return result;
+    }
+
     private static double Duration(BallFlightSegment flight) => flight.Impact.Value.time - flight.Release.time;
 
-    private static BallFlightSegment Completed(BallTrajectoryData data, out string issue)
+    internal static BallFlightSegment Completed(BallTrajectoryData data, out string issue)
     {
         issue = "데이터 누락";
         if (data == null || data.Samples.Count == 0) return null;
