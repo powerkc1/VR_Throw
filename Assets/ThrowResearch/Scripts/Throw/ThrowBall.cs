@@ -22,11 +22,10 @@ public class ThrowBall : MonoBehaviour
         rb;
 
     public XRGrabInteractable GrabInteractable =>
-        grabInteractable;
+        grabInteractable != null ? grabInteractable : (grabInteractable = GetComponent<XRGrabInteractable>());
 
     public bool IsHeld =>
-        grabInteractable != null &&
-        grabInteractable.isSelected;
+        GrabInteractable != null && GrabInteractable.isSelected;
 
 
     private void Awake()
@@ -40,6 +39,49 @@ public class ThrowBall : MonoBehaviour
         initialRestRotation = transform.rotation;
     }
 
+
+    /// <summary>
+    /// XRI has already deselected the ball using Grip. Never manually detach
+    /// or run native XRI throw a second time. Proposed C may only override the
+    /// released Rigidbody state (or cancel its result) after XRI detaches.
+    /// </summary>
+    public void BeginPendingProposedRelease()
+    {
+        StartCoroutine(HoldAfterXriDetach());
+    }
+
+    // Preserve the original C post-release observation window without letting
+    // gravity move the ball before C computes its launch velocity. XRI has
+    // already removed the selection at this point.
+    private IEnumerator HoldAfterXriDetach()
+    {
+        yield return new WaitForEndOfFrame();
+        if (IsHeld) yield break;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.isKinematic = true;
+    }
+
+    public void ApplyAfterXriRelease(ThrowDecision decision)
+    {
+        if (IsHeld)
+        {
+            Debug.LogWarning("[ThrowBall] Refusing late C state while ball is selected.", this);
+            return;
+        }
+        switch (decision.executionType)
+        {
+            case ThrowExecutionType.OverrideState:
+                StartCoroutine(ApplyOverrideAfterDetach(decision.state));
+                break;
+            case ThrowExecutionType.Cancel:
+                StartCoroutine(ReturnAfterDetach());
+                break;
+            default:
+                Debug.LogError("[ThrowBall] Proposed C must not request another XRI detach.", this);
+                break;
+        }
+    }
 
     /// <summary>
     /// 우리 시스템이 Grab을 관리하는 동안
@@ -97,6 +139,7 @@ public class ThrowBall : MonoBehaviour
         yield return new WaitForEndOfFrame();
         Vector3 homePos = cancelReturnAnchor != null ? cancelReturnAnchor.position : initialRestPosition;
         Quaternion homeRot = cancelReturnAnchor != null ? cancelReturnAnchor.rotation : initialRestRotation;
+        rb.isKinematic = false;
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         rb.position = homePos;
@@ -182,7 +225,7 @@ public class ThrowBall : MonoBehaviour
     }
     private void ApplyState(ThrowState state)
     {
-
+        rb.isKinematic = false;
 
         rb.position =
             state.position;

@@ -1,322 +1,159 @@
 using UnityEngine;
-
 using UnityEngine.XR.Interaction.Toolkit;
-using UnityEngine.XR.Interaction.Toolkit.Interactors;
-using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-
+/// <summary>
+/// XRI owns Select (Grip), Select Exit and the physical detach in BOTH modes.
+/// Baseline never calculates or applies a custom throw velocity. Proposed C
+/// observes the same Select lifecycle and optionally overrides the detached
+/// ball's launch state after computing its research estimate.
+/// </summary>
 public class ThrowController : MonoBehaviour
 {
     [Header("Mode")]
+    [SerializeField] private ThrowMode mode = ThrowMode.Baseline;
 
-    [SerializeField]
-    private ThrowMode mode =
-        ThrowMode.Baseline;
+    [Header("XRI / Ball")]
+    [SerializeField] private XRBaseInputInteractor interactor;
+    [SerializeField] private ThrowBall ball;
 
+    [Header("Recording / Algorithm C")]
+    [SerializeField] private ThrowInputSource inputSource;
+    [SerializeField] private ThrowMotionHistory motionHistory;
+    [SerializeField] private MonoBehaviour proposedAlgorithmBehaviour;
 
-    [Header("XRI")]
-
-    [SerializeField]
-    private XRBaseInputInteractor interactor;
-
-
-    [Header("Throw Ball")]
-
-    [SerializeField]
-    private ThrowBall ball;
-
-
-    [Header("Input / Motion")]
-
-    [SerializeField]
-    private ThrowInputSource inputSource;
-
-    [SerializeField]
-    private ThrowMotionHistory motionHistory;
-
-
-    [Header("Grab Policy")]
-
-    [SerializeField]
-    private MonoBehaviour grabPolicyBehaviour;
-
-
-    [Header("Algorithms")]
-
-    [SerializeField]
-    private MonoBehaviour baselineAlgorithmBehaviour;
-
-    [SerializeField]
-    private MonoBehaviour proposedAlgorithmBehaviour;
-
-
-    private IGrabPolicy grabPolicy;
-
-    private IThrowAlgorithm baselineAlgorithm;
     private IThrowAlgorithm proposedAlgorithm;
+    private bool trackingGrab;
+    private bool waitingForProposedDecision;
 
-
-    private XRInputButtonReader.InputSourceMode
-        originalSelectInputMode;
-
-
-    private IThrowAlgorithm ActiveAlgorithm =>
-        mode == ThrowMode.Baseline
-            ? baselineAlgorithm
-            : proposedAlgorithm;
-
+    public ThrowMode Mode => mode;
 
     private void Awake()
     {
-        grabPolicy =
-            grabPolicyBehaviour
-            as IGrabPolicy;
-
-        baselineAlgorithm =
-            baselineAlgorithmBehaviour
-            as IThrowAlgorithm;
-
-        proposedAlgorithm =
-            proposedAlgorithmBehaviour
-            as IThrowAlgorithm;
-
-
-        if (grabPolicy == null)
-        {
-            Debug.LogError(
-                "[ThrowController] " +
-                "Grab Policy가 IGrabPolicy를 구현하지 않습니다."
-            );
-        }
-
-
-        if (baselineAlgorithm == null)
-        {
-            Debug.LogError(
-                "[ThrowController] " +
-                "Baseline Algorithm이 없습니다."
-            );
-        }
-
-
-        if (proposedAlgorithm == null)
-        {
-            Debug.LogWarning(
-                "[ThrowController] " +
-                "Proposed Algorithm이 없습니다."
-            );
-        }
-
-
-        // -----------------------------------------
-        // XRI 자동 Select 완전히 차단
-        // -----------------------------------------
-
-        if (interactor != null)
-        {
-            originalSelectInputMode =
-                interactor
-                    .selectInput
-                    .inputSourceMode;
-
-            interactor
-                .selectInput
-                .inputSourceMode =
-                XRInputButtonReader
-                    .InputSourceMode
-                    .Unused;
-        }
+        proposedAlgorithm = proposedAlgorithmBehaviour as IThrowAlgorithm;
+        if (ball == null || ball.GrabInteractable == null)
+            Debug.LogError("[ThrowController] Assign a ThrowBall with XRGrabInteractable.", this);
+        if (mode == ThrowMode.Proposed && !(proposedAlgorithm is ProposedCThrowAlgorithm))
+            Debug.LogError("[ThrowController] Live Proposed mode requires ProposedCThrowAlgorithm.", this);
+        // Do NOT change interactor.selectInput: XRI reads its Input System Grip binding.
+        // Do NOT call StartManualInteraction / EndManualInteraction.
     }
 
     private void OnEnable()
     {
-        if (ball != null &&
-            ball.GrabInteractable != null)
-        {
-            ball.GrabInteractable.selectEntered
-                .AddListener(OnBallGrabbed);
-        }
+        if (ball == null || ball.GrabInteractable == null) return;
+        ball.GrabInteractable.selectEntered.AddListener(OnBallGrabbed);
+        ball.GrabInteractable.selectExited.AddListener(OnBallReleased);
+        // Baseline must be ready for XRI native detach even before the first grab.
+        ball.GrabInteractable.throwOnDetach = mode == ThrowMode.Baseline;
     }
 
     private void OnDisable()
     {
-        if (ball != null &&
-            ball.GrabInteractable != null)
+        if (ball != null && ball.GrabInteractable != null)
         {
-            ball.GrabInteractable.selectEntered
-                .RemoveListener(OnBallGrabbed);
+            ball.GrabInteractable.selectEntered.RemoveListener(OnBallGrabbed);
+            ball.GrabInteractable.selectExited.RemoveListener(OnBallReleased);
+            // Safe fallback if this observer component is disabled mid-experiment.
+            ball.GrabInteractable.throwOnDetach = true;
         }
+        StopObservation();
     }
-
-    private void OnDestroy()
-    {
-        // Editor 종료 시 원상복구
-        if (interactor != null)
-        {
-            interactor
-                .selectInput
-                .inputSourceMode =
-                originalSelectInputMode;
-        }
-    }
-
 
     private void Update()
     {
-        if (interactor == null ||
-            ball == null ||
-            inputSource == null ||
-            motionHistory == null ||
-            grabPolicy == null)
-        {
-            return;
-        }
+        if (!trackingGrab || motionHistory == null) return;
 
-
-        // ==========================================
-        // NOT HOLDING
-        // ==========================================
-
-        if (!ball.IsHeld)
-        {
-            TryGrab();
-
-            return;
-        }
-
-
-        // ==========================================
-        // HOLDING
-        // ==========================================
-
+        // Continue recording for Algorithm C's configured post-release frames,
+        // even though XRI has already deselected the ball.
         motionHistory.Capture();
+        if (!waitingForProposedDecision) return;
 
+        if (proposedAlgorithm == null ||
+            !proposedAlgorithm.TryDecide(motionHistory, out ThrowDecision decision)) return;
 
-        IThrowAlgorithm algorithm =
-            ActiveAlgorithm;
-
-        if (algorithm == null)
-            return;
-
-
-        if (!algorithm.TryDecide(
-                motionHistory,
-                out ThrowDecision decision))
-        {
-            // 알고리즘: 아직 놓지 마라
-            return;
-        }
-
-
-        // 알고리즘이 "지금 던져라" 판단
-        // Algorithm C can finish with a cancellation rather than a throw.
-        if (decision.executionType == ThrowExecutionType.Cancel)
-        {
-            ball.CancelManagedGrab(interactor);
-        }
-        else
-        {
-            ball.ExecuteThrow(interactor, decision);
-        }
-
-
-        algorithm.EndThrow();
-
-        motionHistory.End();
-
-        grabPolicy.NotifyGrabEnded();
+        waitingForProposedDecision = false;
+        if (ball != null && !ball.IsHeld)
+            ball.ApplyAfterXriRelease(decision);
+        StopObservation();
     }
 
-
-    private void TryGrab()
+    private void OnBallGrabbed(SelectEnterEventArgs args)
     {
-        if (!grabPolicy.ShouldGrab(
-                inputSource))
+        if (!IsOurInteractor(args.interactorObject)) return;
+
+        // A new grip means a fresh attempt. Never apply a stale C result.
+        StopObservation();
+        if (ball == null) return;
+        ball.GrabInteractable.throwOnDetach = mode == ThrowMode.Baseline;
+
+        if (mode != ThrowMode.Proposed) return; // Pure XRI Baseline.
+        if (!(proposedAlgorithm is ProposedCThrowAlgorithm) || motionHistory == null || inputSource == null)
         {
+            Debug.LogError("[ThrowController] Missing C algorithm / motion history / input source.", this);
+            // Do not leave the ball in a non-throwing state on misconfiguration.
+            ball.GrabInteractable.throwOnDetach = true;
             return;
         }
 
-
-        // 공이 실제 Hover 대상인지 확인
-        if (!interactor.IsHovering(
-                ball.GrabInteractable))
-        {
-            return;
-        }
-
-
-        ball.PrepareManagedGrab();
-
-
-        // XRI 자체 Attach/Follow 기능은 그대로 사용
-        interactor.StartManualInteraction(
-            (IXRSelectInteractable)ball.GrabInteractable
-        );
-
-
-        //if (!ball.IsHeld)
-        //{
-        //    Debug.LogWarning(
-        //        "[ThrowController] " +
-        //        "Manual Grab 실패."
-        //    );
-
-        //    return;
-        //}
-
-
-        //grabPolicy.NotifyGrabStarted();
-
-
-        //motionHistory.Begin(
-        //    ball
-        //);
-
-
-        //IThrowAlgorithm algorithm =
-        //    ActiveAlgorithm;
-
-        //algorithm?.BeginThrow();
-    }
-
-
-    public void SetMode(
-        ThrowMode newMode)
-    {
-        if (ball != null &&
-            ball.IsHeld)
-        {
-            Debug.LogWarning(
-                "[ThrowController] " +
-                "Ball을 잡은 중에는 Mode 변경 불가."
-            );
-
-            return;
-        }
-
-
-        mode =
-            newMode;
-    }
-
-    private void OnBallGrabbed(
-    SelectEnterEventArgs args)
-    {
-        Debug.Log("[ThrowController] Ball Grab confirmed");
-
-        grabPolicy.NotifyGrabStarted();
-
+        trackingGrab = true;
         motionHistory.Begin(ball);
-
-        IThrowAlgorithm algorithm =
-            ActiveAlgorithm;
-
-        // Apply only for algorithms that request longer sample retention.
-        IThrowHistoryRequirement requirement = algorithm as IThrowHistoryRequirement;
-        if (requirement != null)
+        if (proposedAlgorithm is IThrowHistoryRequirement requirement)
             motionHistory.EnsureMinimumHistorySeconds(requirement.RequiredHistorySeconds);
+        proposedAlgorithm.BeginThrow();
+    }
 
-        algorithm?.BeginThrow();
+    private void OnBallReleased(SelectExitEventArgs args)
+    {
+        if (!IsOurInteractor(args.interactorObject)) return;
+        if (mode != ThrowMode.Proposed || !trackingGrab) return;
+
+        // XRI performs the actual Select Exit. Record its event time and ball
+        // release pose rather than waiting for two button threshold crossings.
+        inputSource.RefreshValues();
+        motionHistory.Capture();
+        var c = proposedAlgorithm as ProposedCThrowAlgorithm;
+        if (c == null)
+        {
+            StopObservation();
+            return;
+        }
+
+        c.NotifyXriRelease(motionHistory, Time.timeAsDouble,
+            ball.transform.position, ball.transform.rotation);
+        waitingForProposedDecision = true;
+        ball.BeginPendingProposedRelease();
+    }
+
+    private bool IsOurInteractor(object selectedInteractor)
+    {
+        return interactor == null || ReferenceEquals(selectedInteractor, interactor);
+    }
+
+    private void StopObservation()
+    {
+        waitingForProposedDecision = false;
+        if (!trackingGrab) return;
+        trackingGrab = false;
+        proposedAlgorithm?.EndThrow();
+        motionHistory?.End();
+    }
+
+    public void SetMode(ThrowMode newMode)
+    {
+        if ((ball != null && ball.IsHeld) || waitingForProposedDecision)
+        {
+            Debug.LogWarning("[ThrowController] Change mode only between throws.", this);
+            return;
+        }
+        if (newMode == ThrowMode.Proposed && !(proposedAlgorithm is ProposedCThrowAlgorithm))
+        {
+            Debug.LogError("[ThrowController] ProposedCThrowAlgorithm must be assigned before switching.", this);
+            return;
+        }
+        mode = newMode;
+        if (ball != null && ball.GrabInteractable != null)
+            ball.GrabInteractable.throwOnDetach = mode == ThrowMode.Baseline;
     }
 }

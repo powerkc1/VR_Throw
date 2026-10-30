@@ -2,15 +2,15 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Research implementation of Algorithm C: two button analog release, N post-release
-/// Update frames, two kernel centers, world-space weighted vector average.
+/// Research implementation of Algorithm C: XRI Grip SelectExit (or Grip-only
+/// analog crossing in offline replay), N post-release samples, two kernel centers,
+/// world-space weighted vector average.
 /// Calculation failure is an explicit CANCEL decision; never throws a fallback vector.
 /// </summary>
 public sealed class ProposedCThrowAlgorithm : MonoBehaviour, IThrowAlgorithm, IThrowHistoryRequirement
 {
-    [Header("Release thresholds (match Input/Grab policy)")]
+    [Header("Grip-only release (XRI SelectExit in live capture)")]
     [Range(0f, 1f)] [SerializeField] private float gripReleaseThreshold = 0.2f;
-    [Range(0f, 1f)] [SerializeField] private float triggerReleaseThreshold = 0.2f;
     [Range(0, 40)] [SerializeField] private int postReleaseFrames = 3;
 
     [Header("Analog release-onset detection (heuristic)")]
@@ -55,27 +55,25 @@ public sealed class ProposedCThrowAlgorithm : MonoBehaviour, IThrowAlgorithm, IT
     [SerializeField] private bool logThrowResult = true;
     private bool active;
     private bool completedReleaseLatched;
-    private bool firstCrossPinned;
-    private int releaseFrame;
     private int releaseSampleCount;
     private double releaseCompletionTime;
     private int trial;
     private CThrowReleaseDetector.Result releaseInfo;
+    private Vector3 releaseBallPosition;
+    private Quaternion releaseBallRotation;
 
     public CThrowVelocityEstimator.Result LastEstimate { get; private set; }
     public CThrowMotionDetector.Result LastMotion { get; private set; }
     public double LastReleaseCenterTime { get; private set; }
     public bool LastSucceeded { get; private set; }
     public string LastFailureReason { get; private set; }
-    public int PostReleaseFrames => postReleaseFrames;
+    public int PostReleaseFrames => postReleaseFrames; // historical serialized field name
     public float RequiredHistorySeconds => Mathf.Max(motionSearchSeconds, analogLookbackSeconds) + 0.1f;
 
     public void BeginThrow()
     {
         active = true;
         completedReleaseLatched = false;
-        firstCrossPinned = false;
-        releaseFrame = -1;
         releaseSampleCount = -1;
         releaseCompletionTime = double.NaN;
         LastSucceeded = false;
@@ -85,61 +83,67 @@ public sealed class ProposedCThrowAlgorithm : MonoBehaviour, IThrowAlgorithm, IT
         LastMotion = default;
     }
 
+    /// <summary>
+    /// Called by the shared XRI SelectExit observer. The ball is already
+    /// released by XRI; this method never changes selection state.
+    /// </summary>
+    public void NotifyXriRelease(ThrowMotionHistory history, double eventTime,
+        Vector3 ballPosition, Quaternion ballRotation)
+    {
+        if (!active || completedReleaseLatched || history == null || !history.HasSamples) return;
+        LatchRelease(history, eventTime, ballPosition, ballRotation, true);
+    }
+
+    private void LatchRelease(ThrowMotionHistory history, double eventTime,
+        Vector3 ballPosition, Quaternion ballRotation, bool fromXriEvent)
+    {
+        completedReleaseLatched = true;
+        releaseSampleCount = history.Count;
+        releaseCompletionTime = eventTime;
+        releaseBallPosition = ballPosition;
+        releaseBallRotation = ballRotation;
+        history.PinCurrentHistory();
+        releaseInfo = CThrowReleaseDetector.DetectGrip(history.Samples,
+            eventTime, gripReleaseThreshold, analogLookbackSeconds,
+            minimumAnalogDrop, minimumAnalogDecreaseSeconds,
+            analogReboundTolerance, fromXriEvent);
+    }
+
     public bool TryDecide(ThrowMotionHistory history, out ThrowDecision decision)
     {
         decision = default;
-        if (!active || history == null) return false;
-        if (!history.HasSamples) return false;
+        if (!active || history == null || !history.HasSamples) return false;
         ThrowMotionSample latest = history.Latest;
 
         if (!completedReleaseLatched)
         {
-            // A full re-press before the complete release begins a fresh pair.
-            if (firstCrossPinned && latest.grip > gripReleaseThreshold &&
-                latest.trigger > triggerReleaseThreshold)
-            {
-                history.UnpinCurrentHistory();
-                firstCrossPinned = false;
-            }
-            // Retain the first-release portion even when the other button is held
-            // longer than ThrowMotionHistory's normal ring-buffer window.
-            if (!firstCrossPinned && (latest.grip <= gripReleaseThreshold ||
-                                     latest.trigger <= triggerReleaseThreshold))
-            {
-                history.PinCurrentHistory();
-                firstCrossPinned = true;
-            }
-
-            if (latest.grip > gripReleaseThreshold || latest.trigger > triggerReleaseThreshold)
-                return false;
-
-            completedReleaseLatched = true; // re-press after this moment does NOT cancel observation
-            releaseFrame = Time.frameCount;
-            releaseSampleCount = history.Count;
-            releaseCompletionTime = latest.time;
-            releaseInfo = CThrowReleaseDetector.Detect(history.Samples,
-                releaseCompletionTime, gripReleaseThreshold, triggerReleaseThreshold,
-                analogLookbackSeconds, minimumAnalogDrop,
-                minimumAnalogDecreaseSeconds, analogReboundTolerance);
+            // Offline CSV replay does not include Unity XRI SelectExit callbacks.
+            // It uses only an observed Grip down-crossing, never Trigger.
+            if (latest.grip > gripReleaseThreshold) return false;
+            var observed = CThrowReleaseDetector.DetectGrip(history.Samples,
+                latest.time, gripReleaseThreshold, analogLookbackSeconds,
+                minimumAnalogDrop, minimumAnalogDecreaseSeconds,
+                analogReboundTolerance, false);
+            if (!observed.success) return false;
+            LatchRelease(history, latest.time, latest.ballPosition,
+                latest.ballRotation, false);
         }
 
-        // Count Update frames AFTER the first both-released observation, not seconds.
-        if (Time.frameCount - releaseFrame < postReleaseFrames)
-            return false;
+        // Count samples AFTER XRI's SelectExit. There is one capture per Update
+        // in live mode; offline replay also advances by sample, not frameCount.
+        if (history.Count - releaseSampleCount < postReleaseFrames) return false;
 
         active = false;
         trial++;
         // No fallback velocity may be emitted: failure means a cancel decision.
         if (!releaseInfo.success)
-            return Cancel("Release transitions were not found in the recorded input history", out decision);
-        if (postReleaseFrames > 0 && history.Count - releaseSampleCount < postReleaseFrames)
-            return Cancel("Not all configured post-release frames were captured", out decision);
+            return Cancel("Grip release/onset samples are missing", out decision);
         if (!CThrowVelocityEstimator.IsFinite(latest.time) || latest.time < releaseCompletionTime)
             return Cancel("Invalid final observation time", out decision);
         if (postReleaseFrames > 0 && latest.time <= releaseCompletionTime)
             return Cancel("No valid samples recorded after final button release", out decision);
 
-        // alpha interpolates within analog release onset -> final threshold crossing.
+        // alpha interpolates from estimated Grip opening onset to XRI release event.
         LastReleaseCenterTime = releaseInfo.onsetTime +
             releaseCenterAlpha * (releaseCompletionTime - releaseInfo.onsetTime);
 
@@ -177,24 +181,24 @@ public sealed class ProposedCThrowAlgorithm : MonoBehaviour, IThrowAlgorithm, IT
         if (!LastEstimate.success)
             return Cancel(LastEstimate.failureReason, out decision);
 
-        // At actual detach, use the last observed ball position/rotation.
+        // Use the ball pose captured at XRI release (not its later detached pose).
         // Angular ball spin is intentionally NOT inferred from controller rotation.
-        if (!CThrowVelocityEstimator.IsFinite(latest.ballPosition))
+        if (!CThrowVelocityEstimator.IsFinite(releaseBallPosition))
             return Cancel("Non-finite ball position at detach", out decision);
-        if (!ValidRotation(latest.ballRotation))
+        if (!ValidRotation(releaseBallRotation))
             return Cancel("Invalid ball rotation at detach", out decision);
 
         LastSucceeded = true;
         LastFailureReason = null;
         decision = ThrowDecision.Override(new ThrowState(
-            latest.ballPosition, latest.ballRotation, LastEstimate.velocity, Vector3.zero));
+            releaseBallPosition, releaseBallRotation, LastEstimate.velocity, Vector3.zero));
         if (logThrowResult)
             Debug.Log($"[Algorithm C] Success trial={trial}, postFrames={postReleaseFrames}, " +
                 $"release=[{releaseInfo.onsetTime:F4}, {releaseCompletionTime:F4}], " +
                 $"tPeak={LastMotion.peakTime:F4}, tCenter={LastReleaseCenterTime:F4}, " +
                 $"tStart={LastMotion.startTime:F4}, tEnd={latest.time:F4}, " +
                 $"segments={LastEstimate.segmentCount}, velocity={LastEstimate.velocity}, " +
-                $"onsetFallback(G/T)={releaseInfo.gripOnsetWasFallback}/{releaseInfo.triggerOnsetWasFallback}", this);
+                $"gripOnsetFallback={releaseInfo.gripOnsetWasFallback}", this);
         return true;
     }
 

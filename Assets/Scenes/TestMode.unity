@@ -749,9 +749,7 @@ MonoBehaviour:
   ball: {fileID: 822471667}
   inputSource: {fileID: 875172913}
   motionHistory: {fileID: 875172912}
-  grabPolicyBehaviour: {fileID: 1768256336}
-  baselineAlgorithmBehaviour: {fileID: 1768256335}
-  proposedAlgorithmBehaviour: {fileID: 1768256334}
+  proposedAlgorithmBehaviour: {fileID: 1768256338}
 --- !u!114 &875172912
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1375,6 +1373,7 @@ GameObject:
   - component: {fileID: 1768256336}
   - component: {fileID: 1768256335}
   - component: {fileID: 1768256334}
+  - component: {fileID: 1768256338}
   m_Layer: 0
   m_Name: ThrowLogic
   m_TagString: Untagged
@@ -1389,7 +1388,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1768256333}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c70f3051ef1536c4c8507e924849a093, type: 3}
   m_Name: 
@@ -1404,7 +1403,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1768256333}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66cd3380c24971e4dbfb8ea2518856eb, type: 3}
   m_Name: 
@@ -1419,7 +1418,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1768256333}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b6fea851ebfb74d4c81517eafdd25330, type: 3}
   m_Name: 
@@ -1428,6 +1427,47 @@ MonoBehaviour:
   triggerGrabThreshold: 0.6
   gripResetThreshold: 0.2
   triggerResetThreshold: 0.2
+--- !u!114 &1768256338
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1768256333}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 431557a4a828f8d429e180105459b211, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ProposedCThrowAlgorithm
+  gripReleaseThreshold: 0.2
+  postReleaseFrames: 3
+  analogLookbackSeconds: 0.15
+  minimumAnalogDrop: 0.1
+  minimumAnalogDecreaseSeconds: 0.01
+  analogReboundTolerance: 0.04
+  releaseCenterAlpha: 0.65
+  motionSearchSeconds: 0.35
+  speedSmoothingSeconds: 0.035
+  minimumSpeedRise: 0.25
+  minimumSpeedRiseRatio: 0.15
+  minimumRiseDurationSeconds: 0.025
+  peakFalloff: 2
+  peakWeight: 1
+  peakRadiusSeconds: 0.08
+  peakFlatTopFraction: 0.3
+  peakGaussianSigmaSeconds: 0.035
+  releaseFalloff: 2
+  releaseWeight: 1
+  releaseRadiusSeconds: 0.08
+  releaseFlatTopFraction: 0.3
+  releaseGaussianSigmaSeconds: 0.035
+  weightCombination: 0
+  baseWeight: 0.1
+  minSampleDeltaTime: 0.0001
+  maxSampleDeltaTime: 0.075
+  maxAcceptedSegmentSpeed: 30
+  minimumWeightedSegments: 2
+  logThrowResult: 1
 --- !u!4 &1768256337
 Transform:
   m_ObjectHideFlags: 0
