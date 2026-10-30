@@ -59,6 +59,44 @@ public static class CThrowReleaseDetector
         return result;
     }
 
+    /// <summary>
+    /// Grip-only release observation. The normal replay path requires an actual
+    /// analog down-crossing. When XRI supplies an explicit SelectExit event, its
+    /// timestamp is authoritative even if the Input System action disengages
+    /// before the configured analog threshold is sampled.
+    /// </summary>
+    public static Result DetectGrip(IReadOnlyList<ThrowMotionSample> samples,
+        double releaseTime, float gripThreshold, float lookbackSeconds,
+        float minimumDrop, float minimumDuration, float noiseTolerance,
+        bool xriReleaseEvent)
+    {
+        var result = new Result();
+        if (samples == null || samples.Count < 2 ||
+            !CThrowVelocityEstimator.IsFinite(releaseTime)) return result;
+        int last = samples.Count - 1;
+        while (last >= 0 && samples[last].time > releaseTime) last--;
+        if (last < 1) return result;
+        int crossing = FindCrossing(samples, last, gripThreshold, true);
+        if (crossing < 1 && !xriReleaseEvent) return result;
+
+        // The XRI selection event, not an unrelated Trigger crossing, defines
+        // actual release. A crossing still helps find the analog opening onset.
+        int index = crossing >= 1 ? crossing : last;
+        result.gripCrossTime = crossing >= 1 ? samples[crossing].time : releaseTime;
+        result.triggerCrossTime = double.NaN; // No Trigger release dependency.
+        result.firstReleaseTime = releaseTime;
+        result.completionTime = releaseTime;
+        result.gripOnsetTime = FindOnset(samples, index, true, lookbackSeconds,
+            minimumDrop, minimumDuration, noiseTolerance);
+        result.gripOnsetWasFallback = double.IsNaN(result.gripOnsetTime);
+        if (result.gripOnsetWasFallback) result.gripOnsetTime = releaseTime;
+        result.triggerOnsetTime = double.NaN;
+        result.triggerOnsetWasFallback = false;
+        result.onsetTime = result.gripOnsetTime;
+        result.success = true;
+        return result;
+    }
+
     private static int FindCrossing(IReadOnlyList<ThrowMotionSample> samples,
         int last, float threshold, bool grip)
     {
