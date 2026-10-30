@@ -12,6 +12,9 @@ public class ThrowTrialManager : MonoBehaviour
     private BallTelemetryRecorder ballRecorder;
 
 
+    [Header("Mode tagging (optional)")]
+    [SerializeField] private ThrowController throwController;
+
     private InputAction recordAction;
 
     private bool trialActive;
@@ -72,7 +75,8 @@ public class ThrowTrialManager : MonoBehaviour
 
         string trialId =
             $"{DateTime.Now:yyyyMMdd_HHmmss_fff}" +
-            $"_trial_{trialIndex:D3}";
+            $"_trial_{trialIndex:D3}" +
+            (throwController != null ? "_" + throwController.ConditionCode : "");
 
 
         trialActive = true;

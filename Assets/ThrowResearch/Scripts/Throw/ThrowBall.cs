@@ -62,6 +62,31 @@ public class ThrowBall : MonoBehaviour
         rb.isKinematic = true;
     }
 
+
+    /// <summary>
+    /// R1+V0: retain EXACT native XRI linear/angular velocity but move the
+    /// final detached pose to the release model's predicted center.
+    /// This is positional compensation, NOT a custom XRI velocity estimator.
+    /// </summary>
+    public void ApplyNativeReleasePoseAfterDetach(Vector3 position, Quaternion rotation)
+    {
+        StartCoroutine(ApplyNativePoseAfterDetach(position, rotation));
+    }
+
+    private IEnumerator ApplyNativePoseAfterDetach(Vector3 position, Quaternion rotation)
+    {
+        yield return new WaitForEndOfFrame();
+        if (IsHeld || !Finite(position)) yield break;
+        float n = rotation.x * rotation.x + rotation.y * rotation.y +
+                  rotation.z * rotation.z + rotation.w * rotation.w;
+        if (float.IsNaN(n) || Mathf.Abs(n - 1f) > 0.05f) yield break;
+        // XRI Detach owns the velocity; we do not modify either velocity.
+        rb.position = position;
+        rb.rotation = rotation;
+        transform.SetPositionAndRotation(position, rotation);
+        Physics.SyncTransforms();
+    }
+
     public void ApplyAfterXriRelease(ThrowDecision decision)
     {
         if (IsHeld)

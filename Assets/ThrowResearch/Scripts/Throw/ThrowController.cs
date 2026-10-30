@@ -1,52 +1,80 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
-/// XRI owns Select (Grip), Select Exit and the physical detach in BOTH modes.
-/// Baseline never calculates or applies a custom throw velocity. Proposed C
-/// observes the same Select lifecycle and optionally overrides the detached
-/// ball's launch state after computing its research estimate.
+/// Factorial 2x2 throw orchestrator. R0/V0 is the unmodified XRI Grip Select
+/// -> XRI detach path (observer only); R1 holds XRI Select with a public input
+/// reader bypass until the proposed release model decides; V1 replaces only
+/// the native post-detach velocity using the existing weighted C estimator.
+/// Switch only between trials via SetAlgorithms() or the Inspector.
 /// </summary>
-public class ThrowController : MonoBehaviour
+public sealed class ThrowController : MonoBehaviour
 {
-    [Header("Mode")]
-    [SerializeField] private ThrowMode mode = ThrowMode.Baseline;
+    [Header("2 x 2 experiment mode (change BETWEEN throws)")]
+    [SerializeField] private ReleaseModelKind releaseAlgorithm = ReleaseModelKind.Xri;
+    [SerializeField] private VelocityModelKind velocityAlgorithm = VelocityModelKind.Xri;
 
-    [Header("XRI / Ball")]
+    [Header("XRI / Ball / Grip")]
     [SerializeField] private XRBaseInputInteractor interactor;
     [SerializeField] private ThrowBall ball;
-
-    [Header("Recording / Algorithm C")]
     [SerializeField] private ThrowInputSource inputSource;
     [SerializeField] private ThrowMotionHistory motionHistory;
-    [SerializeField] private MonoBehaviour proposedAlgorithmBehaviour;
+    [SerializeField] private ThrowTrialManager trialManager;
 
-    private IThrowAlgorithm proposedAlgorithm;
+    [Header("Interchangeable release modules")]
+    [SerializeField] private XriReleasePointModel xriRelease;
+    [SerializeField] private ProposedReleasePointModel proposedRelease;
+
+    [Header("Interchangeable velocity modules")]
+    [SerializeField] private XriVelocityModel xriVelocity;
+    [SerializeField] private ProposedVelocityModel proposedVelocity;
+
+    private GripSelectHoldReader selectGate;
+    private IReleasePointModel activeRelease;
+    private IInitialVelocityModel activeVelocity;
     private bool trackingGrab;
-    private bool waitingForProposedDecision;
+    private bool releaseDecisionReady;
+    private ReleasePointDecision pendingRelease;
+    private int lastExitFrame = -1;
+    private ReleaseModelKind configuredRelease;
+    private VelocityModelKind configuredVelocity;
 
-    public ThrowMode Mode => mode;
-
-    private void Awake()
-    {
-        proposedAlgorithm = proposedAlgorithmBehaviour as IThrowAlgorithm;
-        if (ball == null || ball.GrabInteractable == null)
-            Debug.LogError("[ThrowController] Assign a ThrowBall with XRGrabInteractable.", this);
-        if (mode == ThrowMode.Proposed && !(proposedAlgorithm is ProposedCThrowAlgorithm))
-            Debug.LogError("[ThrowController] Live Proposed mode requires ProposedCThrowAlgorithm.", this);
-        // Do NOT change interactor.selectInput: XRI reads its Input System Grip binding.
-        // Do NOT call StartManualInteraction / EndManualInteraction.
-    }
+    public ReleaseModelKind ReleaseAlgorithm => releaseAlgorithm;
+    public VelocityModelKind VelocityAlgorithm => velocityAlgorithm;
+    public string ConditionCode => releaseAlgorithm == ReleaseModelKind.Xri
+        ? (velocityAlgorithm == VelocityModelKind.Xri ? "A_R0V0" : "C_R0V1")
+        : (velocityAlgorithm == VelocityModelKind.Xri ? "B_R1V0" : "D_R1V1");
+    public string ExperimentCondition =>
+        releaseAlgorithm == ReleaseModelKind.Xri
+            ? (velocityAlgorithm == VelocityModelKind.Xri ? "A - XRI/XRI" : "C - XRI/Proposed")
+            : (velocityAlgorithm == VelocityModelKind.Xri ? "B - Proposed/XRI" : "D - Proposed/Proposed");
 
     private void OnEnable()
     {
-        if (ball == null || ball.GrabInteractable == null) return;
+        if (ball == null || ball.GrabInteractable == null || interactor == null ||
+            inputSource == null || motionHistory == null ||
+            xriRelease == null || proposedRelease == null ||
+            xriVelocity == null || proposedVelocity == null)
+        {
+            Debug.LogError("[ThrowController] Missing 2x2 experiment references. Check TestMode scene.", this);
+            enabled = false;
+            return;
+        }
         ball.GrabInteractable.selectEntered.AddListener(OnBallGrabbed);
         ball.GrabInteractable.selectExited.AddListener(OnBallReleased);
-        // Baseline must be ready for XRI native detach even before the first grab.
-        ball.GrabInteractable.throwOnDetach = mode == ThrowMode.Baseline;
+        if (!ConfigureSelectionReader())
+        {
+            enabled = false;
+            return;
+        }
+        configuredRelease = releaseAlgorithm;
+        configuredVelocity = velocityAlgorithm;
+        // A native-throw setting is set BEFORE every grab and held through detach.
+        ball.GrabInteractable.throwOnDetach = velocityAlgorithm == VelocityModelKind.Xri;
+        Debug.Log("[ThrowController] " + ExperimentCondition, this);
     }
 
     private void OnDisable()
@@ -55,105 +83,186 @@ public class ThrowController : MonoBehaviour
         {
             ball.GrabInteractable.selectEntered.RemoveListener(OnBallGrabbed);
             ball.GrabInteractable.selectExited.RemoveListener(OnBallReleased);
-            // Safe fallback if this observer component is disabled mid-experiment.
-            ball.GrabInteractable.throwOnDetach = true;
         }
+        if (interactor != null && selectGate != null &&
+            ReferenceEquals(interactor.selectInput.bypass, selectGate))
+            interactor.selectInput.bypass = null;
+        if (selectGate != null) selectGate.HoldSelection = false;
         StopObservation();
+        if (ball != null && !ball.IsHeld && ball.GrabInteractable != null)
+            ball.GrabInteractable.throwOnDetach = true;
+    }
+
+    private bool ConfigureSelectionReader()
+    {
+        if (interactor == null) return false;
+        if (selectGate != null && ReferenceEquals(interactor.selectInput.bypass, selectGate))
+            interactor.selectInput.bypass = null;
+        selectGate = null;
+        if (releaseAlgorithm == ReleaseModelKind.Xri)
+            return true; // critical: R0 has EXACTLY the native XRI input reader.
+
+        if (interactor.selectInput.bypass != null)
+        {
+            Debug.LogError("[ThrowController] Select input already has a bypass; refusing R1 override.", this);
+            return false;
+        }
+        InputActionReference reference = interactor.selectInput.inputActionReferencePerformed;
+        InputAction selectAction = reference != null ? reference.action : null;
+        if (selectAction == null)
+        {
+            Debug.LogError("[ThrowController] R1 requires a native XRI Select InputActionReference.", this);
+            return false;
+        }
+        selectGate = new GripSelectHoldReader(selectAction);
+        interactor.selectInput.bypass = selectGate;
+        return true;
     }
 
     private void Update()
     {
+        // Inspector dropdown changes in Play mode use the same guarded switch
+        // path as calls from a future VR UI. Reject mid-throw edits.
+        if (releaseAlgorithm != configuredRelease || velocityAlgorithm != configuredVelocity)
+        {
+            var requestedRelease = releaseAlgorithm;
+            var requestedVelocity = velocityAlgorithm;
+            releaseAlgorithm = configuredRelease;
+            velocityAlgorithm = configuredVelocity;
+            SetAlgorithms(requestedRelease, requestedVelocity);
+        }
         if (!trackingGrab || motionHistory == null) return;
-
-        // Continue recording for Algorithm C's configured post-release frames,
-        // even though XRI has already deselected the ball.
+        inputSource.RefreshValues();
         motionHistory.Capture();
-        if (!waitingForProposedDecision) return;
+        if (releaseAlgorithm != ReleaseModelKind.Proposed || releaseDecisionReady) return;
 
-        if (proposedAlgorithm == null ||
-            !proposedAlgorithm.TryDecide(motionHistory, out ThrowDecision decision)) return;
-
-        waitingForProposedDecision = false;
-        if (ball != null && !ball.IsHeld)
-            ball.ApplyAfterXriRelease(decision);
-        StopObservation();
+        if (activeRelease.Tick(motionHistory, out ReleasePointDecision decision))
+        {
+            pendingRelease = decision;
+            releaseDecisionReady = true;
+            if (!decision.success)
+            {
+                // On failure, drop without applying native velocity, then reset.
+                ball.GrabInteractable.throwOnDetach = false;
+                Debug.LogWarning("[ThrowController] R1 cancelled: " + decision.failureReason, this);
+            }
+            if (selectGate != null) selectGate.HoldSelection = false;
+            // XRI now performs its normal SelectExit, typically in the next update.
+        }
     }
 
     private void OnBallGrabbed(SelectEnterEventArgs args)
     {
         if (!IsOurInteractor(args.interactorObject)) return;
-
-        // A new grip means a fresh attempt. Never apply a stale C result.
         StopObservation();
-        if (ball == null) return;
-        ball.GrabInteractable.throwOnDetach = mode == ThrowMode.Baseline;
-
-        if (mode != ThrowMode.Proposed) return; // Pure XRI Baseline.
-        if (!(proposedAlgorithm is ProposedCThrowAlgorithm) || motionHistory == null || inputSource == null)
-        {
-            Debug.LogError("[ThrowController] Missing C algorithm / motion history / input source.", this);
-            // Do not leave the ball in a non-throwing state on misconfiguration.
-            ball.GrabInteractable.throwOnDetach = true;
-            return;
-        }
-
+        activeRelease = releaseAlgorithm == ReleaseModelKind.Xri
+            ? (IReleasePointModel)xriRelease : proposedRelease;
+        activeVelocity = velocityAlgorithm == VelocityModelKind.Xri
+            ? (IInitialVelocityModel)xriVelocity : proposedVelocity;
+        releaseDecisionReady = false;
+        pendingRelease = default;
         trackingGrab = true;
+        ball.GrabInteractable.throwOnDetach = activeVelocity.UsesNativeXriDetach;
+        inputSource.RefreshValues();
         motionHistory.Begin(ball);
-        if (proposedAlgorithm is IThrowHistoryRequirement requirement)
-            motionHistory.EnsureMinimumHistorySeconds(requirement.RequiredHistorySeconds);
-        proposedAlgorithm.BeginThrow();
+        if (activeVelocity is ProposedVelocityModel v)
+            motionHistory.EnsureMinimumHistorySeconds(v.RequiredHistorySeconds);
+        activeRelease.Begin(ball, motionHistory);
+        if (selectGate != null) selectGate.HoldSelection = true;
     }
 
     private void OnBallReleased(SelectExitEventArgs args)
     {
-        if (!IsOurInteractor(args.interactorObject)) return;
-        if (mode != ThrowMode.Proposed || !trackingGrab) return;
-
-        // XRI performs the actual Select Exit. Record its event time and ball
-        // release pose rather than waiting for two button threshold crossings.
+        if (!IsOurInteractor(args.interactorObject) || !trackingGrab) return;
+        lastExitFrame = Time.frameCount;
+        // SelectExit is authoritative for R0; R1 already decided a boundary.
         inputSource.RefreshValues();
         motionHistory.Capture();
-        var c = proposedAlgorithm as ProposedCThrowAlgorithm;
-        if (c == null)
+        ReleasePointDecision release;
+        if (releaseAlgorithm == ReleaseModelKind.Xri)
+            release = xriRelease.FromSelectExit(ball, Time.timeAsDouble);
+        else if (releaseDecisionReady)
+            release = pendingRelease;
+        else
+            release = ReleasePointDecision.Fail(Time.timeAsDouble,
+                "XRI selection ended before Proposed release decision");
+
+        if (selectGate != null) selectGate.HoldSelection = false;
+        if (!release.success)
         {
-            StopObservation();
-            return;
+            ball.GrabInteractable.throwOnDetach = false;
+            ball.ApplyAfterXriRelease(ThrowDecision.Cancel());
         }
-
-        c.NotifyXriRelease(motionHistory, Time.timeAsDouble,
-            ball.transform.position, ball.transform.rotation);
-        waitingForProposedDecision = true;
-        ball.BeginPendingProposedRelease();
+        else if (activeVelocity.UsesNativeXriDetach)
+        {
+            // V0 remains a genuine XRI native throw, NOT a cloned estimator.
+            // For R1-only tests, update the final ball pose AFTER native detach
+            // without replacing the native velocity or angular velocity.
+            if (releaseAlgorithm == ReleaseModelKind.Proposed)
+                ball.ApplyNativeReleasePoseAfterDetach(release.ballPosition, release.ballRotation);
+        }
+        else if (activeVelocity.TryEstimate(motionHistory, release,
+            out ThrowState launch, out string reason))
+        {
+            ball.ApplyAfterXriRelease(ThrowDecision.Override(launch));
+        }
+        else
+        {
+            ball.ApplyAfterXriRelease(ThrowDecision.Cancel());
+            Debug.LogWarning("[ThrowController] V1 cancelled: " + reason, this);
+        }
+        Debug.Log($"[ThrowController] {ExperimentCondition} | release={release.time:F5} | ok={release.success}", this);
+        StopObservation();
     }
 
-    private bool IsOurInteractor(object selectedInteractor)
-    {
-        return interactor == null || ReferenceEquals(selectedInteractor, interactor);
-    }
+    private bool IsOurInteractor(object selected) => ReferenceEquals(selected, interactor);
 
     private void StopObservation()
     {
-        waitingForProposedDecision = false;
-        if (!trackingGrab) return;
-        trackingGrab = false;
-        proposedAlgorithm?.EndThrow();
-        motionHistory?.End();
+        if (selectGate != null) selectGate.HoldSelection = false;
+        if (trackingGrab)
+        {
+            trackingGrab = false;
+            activeRelease?.End();
+            motionHistory?.End();
+        }
+        activeRelease = null;
+        activeVelocity = null;
+        releaseDecisionReady = false;
     }
 
-    public void SetMode(ThrowMode newMode)
+    // Inspector dropdowns apply in play mode only between throws.
+    // Runtime UI can call these helpers without a scene reload or recompilation.
+    public bool SetAlgorithms(ReleaseModelKind release, VelocityModelKind velocity)
     {
-        if ((ball != null && ball.IsHeld) || waitingForProposedDecision)
+        if (trackingGrab || (ball != null && ball.IsHeld) ||
+            (trialManager != null && trialManager.TrialActive) ||
+            lastExitFrame == Time.frameCount)
         {
-            Debug.LogWarning("[ThrowController] Change mode only between throws.", this);
-            return;
+            Debug.LogWarning("[ThrowController] Switch only between trials, when ball is not held.", this);
+            return false;
         }
-        if (newMode == ThrowMode.Proposed && !(proposedAlgorithm is ProposedCThrowAlgorithm))
+        ReleaseModelKind oldRelease = releaseAlgorithm;
+        VelocityModelKind oldVelocity = velocityAlgorithm;
+        releaseAlgorithm = release;
+        velocityAlgorithm = velocity;
+        if (isActiveAndEnabled && !ConfigureSelectionReader())
         {
-            Debug.LogError("[ThrowController] ProposedCThrowAlgorithm must be assigned before switching.", this);
-            return;
+            releaseAlgorithm = oldRelease;
+            velocityAlgorithm = oldVelocity;
+            ConfigureSelectionReader();
+            return false;
         }
-        mode = newMode;
         if (ball != null && ball.GrabInteractable != null)
-            ball.GrabInteractable.throwOnDetach = mode == ThrowMode.Baseline;
+            ball.GrabInteractable.throwOnDetach = velocityAlgorithm == VelocityModelKind.Xri;
+        configuredRelease = releaseAlgorithm;
+        configuredVelocity = velocityAlgorithm;
+        Debug.Log("[ThrowController] Switched to " + ExperimentCondition, this);
+        return true;
     }
+
+    public bool SelectA() => SetAlgorithms(ReleaseModelKind.Xri, VelocityModelKind.Xri);
+    public bool SelectB() => SetAlgorithms(ReleaseModelKind.Proposed, VelocityModelKind.Xri);
+    public bool SelectC() => SetAlgorithms(ReleaseModelKind.Xri, VelocityModelKind.Proposed);
+    public bool SelectD() => SetAlgorithms(ReleaseModelKind.Proposed, VelocityModelKind.Proposed);
 }
