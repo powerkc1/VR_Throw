@@ -46,6 +46,14 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
     // 디버그 텍스트
     public bool IsRecording => isRecording;
+    public string LastSavedPath { get; private set; }
+    private string captureOutputDirectory;
+
+    public void UseTrialManagerControl()
+    {
+        useRightPrimaryButton = false;
+        recordToggleAction?.Disable();
+    }
     public int SampleCount => samples.Count;
 
     public Vector3 CurrentPosition { get; private set; }
@@ -124,7 +132,8 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
     private void StartRecording()
     {
-        ThrowCsvStorage.OrganizeLegacyFiles();
+        if (string.IsNullOrEmpty(captureOutputDirectory)) ThrowCsvStorage.OrganizeLegacyFiles();
+        LastSavedPath = null;
         if (string.IsNullOrEmpty(currentTrialId))
             currentTrialId = $"{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}_trial";
         trialIndex++;
@@ -149,6 +158,7 @@ public class ThrowTelemetryRecorder : MonoBehaviour
         isRecording = false;
 
         string path = SaveCsv();
+        LastSavedPath = path;
         currentTrialId = "";
 
         Debug.Log(
@@ -364,7 +374,7 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
     private string SaveCsv()
     {
-        string folder = ThrowCsvStorage.TrialFolder(currentTrialId);
+        string folder = captureOutputDirectory ?? ThrowCsvStorage.TrialFolder(currentTrialId);
 
         Directory.CreateDirectory(folder);
 
@@ -530,12 +540,13 @@ public class ThrowTelemetryRecorder : MonoBehaviour
 
     // Public methods for trial management
     private string currentTrialId = "";
-    public void BeginTrial(string trialId)
+    public void BeginTrial(string trialId, string outputDirectory = null)
     {
         if (isRecording)
             return;
 
         currentTrialId = trialId;
+        captureOutputDirectory = outputDirectory;
         StartRecording();
     }
 

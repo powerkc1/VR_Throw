@@ -29,6 +29,7 @@ public class BallTelemetryRecorder : MonoBehaviour
     private bool isRecording;
     private bool isHeld;
     private bool hasBeenReleased;
+    private bool impactRecorded;
 
     private bool releaseEventPending;
 
@@ -43,6 +44,7 @@ public class BallTelemetryRecorder : MonoBehaviour
     private string replayOutputDirectory;
     private string referenceOutputDirectory;
     private bool referenceRecording;
+    private string captureOutputDirectory;
     public bool IsRecording => isRecording;
     public string LastSavedPath { get; private set; }
 
@@ -146,11 +148,12 @@ public class BallTelemetryRecorder : MonoBehaviour
     // Trial Lifecycle
     // =====================================================
 
-    public void BeginTrial(string trialId)
+    public void BeginTrial(string trialId, string outputDirectory = null)
     {
         if (isRecording) throw new InvalidOperationException("Recorder is already active.");
         referenceRecording = false;
         referenceOutputDirectory = null;
+        captureOutputDirectory = outputDirectory;
         replayRecording = false;
         LastSavedPath = null;
         replayOutputDirectory = null;
@@ -166,6 +169,7 @@ public class BallTelemetryRecorder : MonoBehaviour
 
         hasBeenReleased = false;
         releaseEventPending = false;
+        impactRecorded = false;
 
         Debug.Log(
             $"[Ball Telemetry] START {trialId}"
@@ -317,7 +321,18 @@ public class BallTelemetryRecorder : MonoBehaviour
     private void OnCollisionEnter(
         Collision collision)
     {
-        if (!isRecording)
+        TryRecordImpact(collision);
+    }
+
+    // If contact began while held, the release can be followed by Stay rather than a new Enter.
+    private void OnCollisionStay(Collision collision)
+    {
+        TryRecordImpact(collision);
+    }
+
+    private void TryRecordImpact(Collision collision)
+    {
+        if (!isRecording || impactRecorded || isHeld || grabInteractable.isSelected)
             return;
 
         // Trial 시작 전부터 바닥 위에 놓여 있을 수 있으므로
@@ -336,6 +351,8 @@ public class BallTelemetryRecorder : MonoBehaviour
             return;
         }
 
+        impactRecorded = true;
+
 
         Vector3 impactPoint =
             collision.contactCount > 0
@@ -345,10 +362,11 @@ public class BallTelemetryRecorder : MonoBehaviour
 
         // 충돌 직후 상태를 마지막 Sample로 강제 기록
         RecordSample(
-            false,
+            releaseEventPending,
             true,
             impactPoint
         );
+        releaseEventPending = false;
 
 
         Debug.Log(
@@ -409,7 +427,7 @@ public class BallTelemetryRecorder : MonoBehaviour
         string folder = referenceRecording ? referenceOutputDirectory
             : replayRecording ? (string.IsNullOrEmpty(replayOutputDirectory)
                 ? Path.Combine(Application.persistentDataPath, "ThrowTelemetry") : replayOutputDirectory)
-            : ThrowCsvStorage.TrialFolder(currentTrialId);
+            : (captureOutputDirectory ?? ThrowCsvStorage.TrialFolder(currentTrialId));
 
         Directory.CreateDirectory(folder);
 
