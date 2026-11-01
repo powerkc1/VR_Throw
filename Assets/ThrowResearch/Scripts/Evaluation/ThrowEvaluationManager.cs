@@ -73,6 +73,14 @@ public class ThrowEvaluationManager : MonoBehaviour
     public BallTrajectoryData Baseline { get; private set; }
     public BallTrajectoryData Proposed { get; private set; }
     public BallTrajectoryData Reference { get; private set; }
+    private BallTrajectoryData CompleteProposedOutcome(BallTrajectoryData data)
+    {
+        var floors=physicsEnvironment.SelectMany(e=>e.GetComponentsInChildren<MeshCollider>())
+            .Where(f=>f.gameObject.layer==LayerMask.NameToLayer("Floor") && f.enabled && !f.isTrigger).ToArray();
+        // An ambiguous environment has no automatic fallback.
+        return floors.Length==1 ? EvaluationFloorImpact.Complete(data,ball.GetComponentInChildren<SphereCollider>(),
+            ball.transform,floors[0]) : data;
+    }
     public bool Running { get; private set; }
     public EvaluationAttemptInput LoadedAttempt { get; private set; }
     public string LoadedControllerPath { get; private set; }
@@ -437,8 +445,11 @@ public class ThrowEvaluationManager : MonoBehaviour
                 {
                     ballRecorder.EndTrial();
                     Finish();
-                    ProposedRun.reason = $"최대 비행 시간 {maxFlightSeconds:F1}초 동안 유효한 Floor impact가 없었습니다.";
-                    Status += " (최대 시간이 지나 종료했습니다. 충돌 위치는 기록되지 않았습니다.)";
+                    if (Proposed.EstimatedImpactDetails == null)
+                    {
+                        ProposedRun.reason = $"최대 비행 시간 {maxFlightSeconds:F1}초 동안 유효한 Floor impact가 없었습니다.";
+                        Status += " (최대 시간이 지나 종료했습니다. 충돌 위치는 기록되지 않았습니다.)";
+                    }
                     return;
                 }
                 nextPhysicsTime += captureStep;
@@ -451,20 +462,21 @@ public class ThrowEvaluationManager : MonoBehaviour
         Running = false;
         if (string.IsNullOrEmpty(ballRecorder.LastSavedPath)) throw new IOException("Proposed CSV 저장이 완료되지 않았습니다.");
         visualizer.SetSimulationVisible(false);
-        Proposed = ballRecorder.GetTrajectory();
+        var recorded = ballRecorder.GetTrajectory();
+        Proposed = CompleteProposedOutcome(recorded);
         RefreshEvaluation();
         ProposedRun.outcome = ProposedReplayOutcome.Success;
         ProposedRun.outputPath = ballRecorder.LastSavedPath;
-        foreach (var sample in Proposed.Samples) ProposedRun.impactComplete |= sample.impactEvent;
+        foreach (var sample in recorded.Samples) ProposedRun.impactComplete |= sample.impactEvent;
         // Comparison only, after the algorithm/physics run. Never provided to algorithm input.
         foreach (var sample in Baseline.Samples)
             if (sample.releaseEvent) { ProposedRun.baselineReleaseTime = sample.time; break; }
         visualizer.SetTrajectory("Proposed", Proposed);
-        Status = (ProposedRun.impactComplete ? "Proposed 충돌 완료. " : "Proposed 비행 미완료. ") + "저장: " + ballRecorder.LastSavedPath;
+        Status = "Proposed 결과 준비. 저장: " + ballRecorder.LastSavedPath;
         RefreshObservationBounds();
         Debug.Log("[Evaluation] " + Status);
         Notify("Replay 완료 · Proposed Ball CSV 생성.", EvaluationNoticeKind.Success);
-        if (!ProposedRun.impactComplete) Notify("Floor impact 미검출.", EvaluationNoticeKind.Warning);
+        if (!ProposedRun.impactComplete && Proposed.EstimatedImpactDetails == null) Notify("Floor impact 미검출.", EvaluationNoticeKind.Warning);
     }
 
     private void StopProposed(ProposedReplayOutcome outcome, string reason)
@@ -497,7 +509,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         {
             string file = Path.GetFileName(LoadedControllerPath);
             string id = file.Substring(0, file.Length - "_controller.csv".Length);
-            Proposed = ballLoader.Load(Path.Combine(ProposedOutputDirectory, id + "_proposed_ball.csv"));
+            Proposed = CompleteProposedOutcome(ballLoader.Load(Path.Combine(ProposedOutputDirectory, id + "_proposed_ball.csv")));
             RefreshEvaluation();
             visualizer.SetTrajectory("Proposed", Proposed);
             ShowAllCore(false);

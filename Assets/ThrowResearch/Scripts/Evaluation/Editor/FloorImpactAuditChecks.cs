@@ -116,7 +116,8 @@ public static class FloorImpactAuditChecks
                     }
                 }
                 Require(manager.ProposedRun.outcome == ProposedReplayOutcome.Success, manager.Status);
-                var actual = manager.Proposed;
+                // Physics/recorder audit uses raw CSV, independently of the outcome fallback.
+                var actual = manager.ballLoader.Load(manager.ProposedRun.outputPath);
                 Require(actual.Samples.Count == original.Samples.Count, "Sample count differs from saved result");
                 for (int i = 0; i < actual.Samples.Count; i++)
                     Require(Vector3.Distance(actual.Samples[i].position, original.Samples[i].position) < 0.0001f, "Physics reproduction differs from saved CSV");
@@ -128,12 +129,13 @@ public static class FloorImpactAuditChecks
                 var root = manager.visualizer.transform.Find("Proposed Flight 1");
                 Require(root != null && root.gameObject.activeInHierarchy, "Proposed flight hidden");
                 var line = root.GetComponent<LineRenderer>();
-                var segment = actual.Segments.Single();
+                var segment = manager.Proposed.Segments.Single();
                 Require(line.positionCount == segment.Samples.Count && line.GetPosition(line.positionCount - 1) == segment.Samples.Last().position, "Recorded path truncated/altered");
                 var impactMarker = root.Find("Impact");
                 Require(root.Find("Release").gameObject.activeInHierarchy
-                    && (impactMarker != null && impactMarker.gameObject.activeInHierarchy) == !incomplete, "Release/impact visibility wrong");
-                Require(line.textureMode == (incomplete ? LineTextureMode.Tile : LineTextureMode.Stretch), "Incomplete dash/complete solid style wrong");
+                    && impactMarker != null && impactMarker.gameObject.activeInHierarchy, "Release/impact visibility wrong");
+                Require(line.textureMode == LineTextureMode.Stretch, "Completed outcome must use solid style");
+                Require((manager.Proposed.EstimatedImpactDetails != null) == incomplete,"Estimation provenance mismatch");
                 manager.PlaybackResults();
                 manager.visualizer.SetVisibleTime(launch.time + step * 2.5);
                 Require(line.positionCount > 1 && line.positionCount < segment.Samples.Count, "Playback not progressive");

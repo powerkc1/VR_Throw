@@ -28,6 +28,8 @@ public sealed class BallTrajectoryData
     public string SourcePath { get; }
     public IReadOnlyList<BallTrajectorySample> Samples { get; }
     public IReadOnlyList<BallFlightSegment> Segments { get; }
+    // Evaluation-only provenance. Displayed in evaluation details, never exported to CSV.
+    public string EstimatedImpactDetails { get; internal set; }
 
     public BallTrajectoryData(string path, IEnumerable<BallTrajectorySample> source)
     {
@@ -65,6 +67,71 @@ public sealed class BallTrajectoryData
             wasHeld = sample.isHeld;
         }
         Segments = segments.AsReadOnly();
+    }
+}
+
+// Post-process a single incomplete Proposed outcome only. Does not affect input,
+// simulation, Reference validation, recorded samples or the recorder's CSV contract.
+public static class EvaluationFloorImpact
+{
+    public static BallTrajectoryData Complete(BallTrajectoryData data, SphereCollider sphere,
+        Transform ballRoot, MeshCollider floor)
+    {
+        if (data == null || sphere == null || ballRoot == null || floor == null || !floor.enabled
+            || floor.isTrigger || floor.sharedMesh == null || !floor.sharedMesh.isReadable || data.Segments.Count != 1
+            || data.EstimatedImpactDetails != null) return data;
+        var flight = data.Segments[0];
+        if (!flight.Release.releaseEvent || flight.Impact.HasValue || flight.EndedByRegrab) return data;
+        // Recorder may append its last Held row and Release row at the same
+        // timestamp. Segment ordering, not timestamp equality, detects Regrab.
+        foreach (var sample in data.Samples)
+            if (sample.impactEvent) return data;
+        var vertices = floor.sharedMesh.vertices;
+        if (vertices.Length == 0) return data;
+        Vector3 normal = floor.transform.up.normalized;
+        Vector3 origin = floor.transform.TransformPoint(vertices[0]);
+        // Only a flat floor is eligible. A future thick/irregular floor must use its
+        // actual collision result, not an assumed y=0 plane.
+        foreach (var vertex in vertices)
+            if (Mathf.Abs(Vector3.Dot(normal, floor.transform.TransformPoint(vertex)-origin)) > 0.0001f) return data;
+        Vector3 scale = sphere.transform.lossyScale;
+        float radius = sphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+        Vector3 offset = Quaternion.Inverse(ballRoot.rotation)
+            * (sphere.transform.TransformPoint(sphere.center)-ballRoot.position);
+        if (!float.IsFinite(radius) || radius <= 0) return data;
+        for (int i=1; i<flight.Samples.Count; i++)
+        {
+            var a=flight.Samples[i-1]; var b=flight.Samples[i];
+            if (b.time<=a.time) continue;
+            Vector3 ca=a.position+a.rotation*offset, cb=b.position+b.rotation*offset;
+            double da=Vector3.Dot(normal,ca-origin)-radius, db=Vector3.Dot(normal,cb-origin)-radius;
+            if (da<0 || db>0 || db>=da) continue;
+            double u=da/(da-db);
+            Vector3 center=Vector3.LerpUnclamped(ca,cb,(float)u);
+            Vector3 contact=center-normal*radius;
+            // Reject crossings outside the finite collider, holes, or another surface.
+            if (!floor.Raycast(new Ray(contact+normal,-normal),out var hit,2)
+                || Vector3.Distance(hit.point,contact)>0.001f) continue;
+            var impact=b;
+            impact.time=a.time+(b.time-a.time)*u;
+            if (impact.time<=flight.Release.time) return data;
+            impact.fixedTime=a.fixedTime+(b.fixedTime-a.fixedTime)*u;
+            impact.sampleInterval=impact.time-a.time;
+            impact.position=Vector3.LerpUnclamped(a.position,b.position,(float)u);
+            impact.rotation=Quaternion.Slerp(a.rotation,b.rotation,(float)u);
+            impact.velocity=Vector3.LerpUnclamped(a.velocity,b.velocity,(float)u);
+            impact.angularVelocity=Vector3.LerpUnclamped(a.angularVelocity,b.angularVelocity,(float)u);
+            impact.releaseEvent=false; impact.impactEvent=true; impact.isHeld=false;
+            impact.impactPosition=hit.point;
+            var completed=new List<BallTrajectorySample>();
+            foreach (var sample in data.Samples) { if (sample.time>=impact.time) break; completed.Add(sample); }
+            completed.Add(impact);
+            return new BallTrajectoryData(data.SourcePath,completed) {
+                EstimatedImpactDetails=string.Format(CultureInfo.InvariantCulture,
+                    "추정 Impact: 실제 충돌 이벤트 없음 · 구 반지름 {0:F6}m을 고려한 바닥 접촉 구간 선형 보간 · t={1:F9}s · 구간 {2:F9}–{3:F9}s · 접촉점 ({4:F6}, {5:F6}, {6:F6}) · 표시·RMSE·착지 오차·Precision에 포함 · 원본 CSV 보존",
+                    radius,impact.time,a.time,b.time,hit.point.x,hit.point.y,hit.point.z) };
+        }
+        return data;
     }
 }
 

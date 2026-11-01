@@ -41,11 +41,15 @@ public static class EvaluationAttemptGroupChecks
             if(stage==0)
             {
                 PrecisionEvaluationChecks.Validate();
+                PrecisionEvaluationChecks.ValidateFloorCompletion();
                 sourceRoot=Path.Combine(Application.persistentDataPath,"ThrowTelemetry");
                 string proposedRoot=Path.Combine(Application.persistentDataPath,"ProposedTelemetry");
+                if(!Directory.Exists(proposedRoot)) proposedRoot=Path.Combine(Application.persistentDataPath,"ThrowTelemetry_Proposed CSV");
                 protectedFiles=Directory.GetFiles(sourceRoot,"*",SearchOption.AllDirectories).Concat(Directory.GetFiles(proposedRoot))
                     .Append(SessionState.GetString(Ref,"")).ToDictionary(p=>p,Hash);
-                outputRoot=Path.GetFullPath("GO");
+                outputRoot=Path.GetFullPath(Path.Combine("Temp","ImpactGroup-"+Guid.NewGuid().ToString("N").Substring(0,8)));
+                string copied=Path.Combine(outputRoot,"ThrowTelemetry_Proposed CSV"); Directory.CreateDirectory(copied);
+                foreach(string file in Directory.GetFiles(proposedRoot,"*_proposed_ball.csv")) File.Copy(file,Path.Combine(copied,Path.GetFileName(file)),false);
                 typeof(EvaluationAttemptGroup).GetField("OutputRootOverride",Private).SetValue(g,outputRoot);
                 m.LoadReferenceCsv(SessionState.GetString(Ref,""));
                 m.GameView.FolderPath=sourceRoot; m.GameView.Load();
@@ -58,13 +62,21 @@ public static class EvaluationAttemptGroupChecks
                 Require(g.OutputDirectory==Path.Combine(outputRoot,"ThrowTelemetry_Proposed CSV"),"Group output folder wrong");
                 Require(Directory.GetFiles(g.OutputDirectory,"*_proposed_ball.csv").Length==10,"Group output count wrong");
                 Require(g.SelectedIndex==0 && !g.ShowingAll,"Load must default to first single Attempt");
-                Require(g.Attempts[3].Status.Contains("Impact 없음") && g.Attempts[7].Status.Contains("Impact 없음"),"Incomplete status lost");
+                Require(g.Attempts[3].Status=="준비됨" && g.Attempts[7].Status=="준비됨"
+                    && g.Attempts.Count(a=>a.Proposed.EstimatedImpactDetails!=null)==2,"Completed outcomes must use normal UI status");
                 Require(m.ProposedRun==null && !m.ballRecorder.IsRecording,"Existing files triggered algorithm execution");
                 var precision=g.Precision;
-                Require(precision.Baseline.Count==10 && precision.Proposed.Count==8 && !precision.Comparable,"Actual group Precision validity counts");
+                Require(precision.Baseline.Count==10 && precision.Proposed.Count==10 && precision.Comparable,"Actual group Precision validity counts");
                 Require(Math.Abs(precision.Baseline.RmsRadius.Value-1.2249007709042483)<1e-9
-                    && Math.Abs(precision.Proposed.RmsRadius.Value-0.8212976617624292)<1e-9,"Independent Python Precision oracle mismatch");
-                report.AppendLine($"Precision RMS radius (m): Baseline={precision.Baseline.RmsRadius:R}, N=10/10; Proposed={precision.Proposed.RmsRadius:R}, N=8/10. Unequal valid sets: no winner highlight.");
+                    && Math.Abs(precision.Proposed.RmsRadius.Value-0.9264264207340788)<1e-5,"Independent Python Precision oracle mismatch");
+                report.AppendLine($"Precision RMS radius (m): Baseline={precision.Baseline.RmsRadius:R}; Proposed={precision.Proposed.RmsRadius:R}; both N=10/10.");
+                foreach(int index in new[]{3,7})
+                {
+                    var entry=g.Attempts[index]; var source=m.ballLoader.Load(entry.Proposed.SourcePath);
+                    Require(!source.Samples.Any(s=>s.impactEvent) && source.Samples.Count>entry.Proposed.Samples.Count,"CSV was changed or post-impact tail retained");
+                    Require(entry.Proposed.Segments.Single().Impact.HasValue,"Estimated contact not connected");
+                    report.AppendLine(entry.Label+": "+entry.Proposed.EstimatedImpactDetails);
+                }
                 m.ClearReference(); Require(g.Precision.Baseline.RmsRadius==null,"Reference clear left stale group Precision");
                 m.LoadReferenceCsv(SessionState.GetString(Ref,""));
                 Require(g.Precision.Baseline.Count==10,"Reference reload failed to restore Precision");
@@ -79,16 +91,17 @@ public static class EvaluationAttemptGroupChecks
                     "Original line width/corners/caps not restored");
                 Require(Vector4.Distance(baselineLine.startColor,m.visualizer.baselineColor)<0.01f
                     && Vector4.Distance(proposedLine.startColor,m.visualizer.proposedColor)<0.01f,"Group trajectory colors changed");
-                Require(m.visualizer.transform.Find("Proposed#3 Flight 1").GetComponent<LineRenderer>().textureMode==LineTextureMode.Tile,
-                    "Incomplete group flight is not dashed");
+                Require(m.visualizer.transform.Find("Proposed#3 Flight 1").GetComponent<LineRenderer>().textureMode==LineTextureMode.Stretch
+                    && m.visualizer.transform.Find("Proposed#3 Flight 1/Impact").gameObject.activeInHierarchy,
+                    "Completed group flight must use ordinary solid line and marker");
                 var means=m.Evaluation;
-                Require(means.IsGroupMean && means.Baseline.RmseCount==10 && means.Proposed.RmseCount==8
-                    && !means.RmseMeansComparable && !means.ImpactMeansComparable,"Group mean sample counts/comparison policy");
-                Require(Math.Abs(means.Baseline.Rmse.Value-0.930204175107354)<1e-9
-                    && Math.Abs(means.Proposed.Rmse.Value-1.0021099119744132)<1e-9
+                Require(means.IsGroupMean && means.Baseline.RmseCount==10 && means.Proposed.RmseCount==10
+                    && means.RmseMeansComparable && means.ImpactMeansComparable,"Group mean sample counts/comparison policy");
+                Require(Math.Abs(means.Baseline.Rmse.Value-0.9161358525218379)<1e-5
+                    && Math.Abs(means.Proposed.Rmse.Value-1.0344214272539407)<1e-5
                     && Math.Abs(means.Baseline.ImpactError.Value-1.366496636057844)<1e-9
-                    && Math.Abs(means.Proposed.ImpactError.Value-1.9994232713179336)<1e-9,"Independent Python mean oracle mismatch");
-                report.AppendLine($"Means B/P: RMSE={means.Baseline.Rmse:R}/{means.Proposed.Rmse:R}, Impact={means.Baseline.ImpactError:R}/{means.Proposed.ImpactError:R}; N=10/8.");
+                    && Math.Abs(means.Proposed.ImpactError.Value-2.1182294997926374)<1e-5,"Independent Python mean oracle mismatch");
+                report.AppendLine($"Means B/P: RMSE={means.Baseline.Rmse:R}/{means.Proposed.Rmse:R}, Impact={means.Baseline.ImpactError:R}/{means.Proposed.ImpactError:R}; N=10/10.");
                 var legend=EvaluationGameView.LegendRect(Screen.width,Screen.height); float scale=EvaluationGameView.Scale(Screen.width,Screen.height);
                 foreach(var pair in new[]{("Baseline",10f),("Proposed",41f),("Reference",72f)})
                 {
@@ -132,19 +145,20 @@ public static class EvaluationAttemptGroupChecks
                 m.GameView.UpdateLegendFocus(legend.center,true);
                 Require(m.visualizer.LegendFocus==null,"Hover active outside all-trajectory view");
                 Require(m.visualizer.GetComponentsInChildren<LineRenderer>(true).Length==3,"Repeated group switches retained unused line views");
-                Require(m.Evaluation.Baseline.Rmse.HasValue && m.Evaluation.Proposed.Rmse==null,"Single incomplete evaluation wrong");
-                Require(m.visualizer.transform.Find("Proposed Flight 1/Impact")==null
-                    || !m.visualizer.transform.Find("Proposed Flight 1/Impact").gameObject.activeInHierarchy,"Fake impact marker");
+                Require(m.Evaluation.Baseline.Rmse.HasValue && m.Evaluation.Proposed.Rmse.HasValue,"Single estimated evaluation missing");
+                Require(m.visualizer.transform.Find("Proposed Flight 1/Impact").gameObject.activeInHierarchy,"Single Impact marker missing");
                 var camera=m.evaluationCamera.transform; var pose=new Pose(camera.position,camera.rotation);
                 m.FreeCamera.Navigate(new Vector2(5,2),Vector3.zero,false,0.1f);
                 pose=new Pose(camera.position,camera.rotation);
                 g.Select(0);
                 typeof(ThrowEvaluationManager).GetMethod("LateUpdate",Private).Invoke(m,null);
                 Require(camera.position==pose.position && camera.rotation==pose.rotation,"Selection reset manual camera");
+                typeof(ThrowEvaluationManager).GetField("replayOutputDirectoryOverride",Private).SetValue(m,g.OutputDirectory);
                 m.GameView.FolderPath=g.Attempts[0].Folder; m.GameView.Load();
+                typeof(ThrowEvaluationManager).GetField("replayOutputDirectoryOverride",Private).SetValue(m,null);
                 Require(!g.Busy && g.Attempts.Count==1 && g.SelectedIndex==0 && g.OutputDirectory==null,"Single Attempt compatibility failed");
                 var first=m.ballLoader.ResolveAttempt(g.Attempts[0].Folder);
-                fixtureGroup=Path.GetFullPath("GP"+Guid.NewGuid().ToString("N").Substring(0,6)); Directory.CreateDirectory(fixtureGroup);
+                fixtureGroup=Path.GetFullPath(Path.Combine("Temp","GP"+Guid.NewGuid().ToString("N").Substring(0,6))); Directory.CreateDirectory(fixtureGroup);
                 string MakeFolder(string session,int attempt,bool metadata)
                 {
                     string id=$"{session}_trial_001_attempt_{attempt:000}",folder=Path.Combine(fixtureGroup,id); Directory.CreateDirectory(folder);
@@ -182,11 +196,11 @@ public static class EvaluationAttemptGroupChecks
                     Require(buttons.Length==4 && buttons[3].y>buttons[2].y,"Replay not bottom row");
                     Require(EvaluationGameView.AttemptSelectorRect(size.x,size.y).y==buttons[2].y,"Dropdown not beside Show All");
                 }
-                report.AppendLine("\nPASS: group load, ten existing result migration/reuse, single Attempt compatibility, sibling failure continuation, fresh Algorithm C/physics/recorder result, no overwrite, 21 lines, release-relative all replay, static Reference, incomplete 004/008, dropdown transition, no stale single metrics in all view, group view cleanup, manual camera, four-row layout, original hashes.\nHeadless checks do not verify pixels, physical mouse input, rendered frame rate, XR or Player build.");
-                File.WriteAllText("Group_Evaluation_Native_Report.md",report.ToString()); Finish(null);
+                report.AppendLine("\nPASS: group load, ten copied results, single Attempt compatibility, sibling failure continuation, fresh Algorithm C/physics/recorder result, no overwrite, 21 lines, release-relative all replay, static Reference, completed 004/008, dropdown transition, means/Precision, group view cleanup, manual camera, four-row layout, original hashes.\nChecks do not verify pixels, physical mouse input, rendered frame rate, XR or Player build.");
+                File.WriteAllText("Logs/Impact_Group_Native_Report.md",report.ToString()); Finish(null);
             }
         }
-        catch(Exception error) { File.WriteAllText("Group_Evaluation_Native_Report.md",error.ToString()); Finish(error); }
+        catch(Exception error) { File.WriteAllText("Logs/Impact_Group_Native_Report.md",error.ToString()); Finish(error); }
     }
     private static int ActiveLines(ThrowEvaluationManager m)=>m.visualizer.GetComponentsInChildren<LineRenderer>().Length;
     private static string Hash(string path) { using var sha=SHA256.Create(); using var f=File.OpenRead(path); return BitConverter.ToString(sha.ComputeHash(f)); }

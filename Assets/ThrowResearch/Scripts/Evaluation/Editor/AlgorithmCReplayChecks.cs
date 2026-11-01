@@ -15,7 +15,7 @@ using UnityEngine;
 public static class AlgorithmCReplayChecks
 {
     private const string Pending = "AlgorithmCReplayChecks.Pending";
-    private const string Report = "AlgorithmC_Replay_Report.md";
+    private const string Report = "Logs/AlgorithmC_Replay_Native_Report.md";
     private static readonly Dictionary<string, BallTrajectoryData> firstTrajectories = new();
     private static readonly Dictionary<string, ProposedReplayResult> firstResults = new();
     private static readonly Dictionary<string, string> sourceHashes = new();
@@ -27,6 +27,7 @@ public static class AlgorithmCReplayChecks
 
     public static void Run()
     {
+        Directory.CreateDirectory("Logs");
         EvaluationReplayInputChecks.Run(); // Preserve task 1's exact validation behavior.
         EditorSceneManager.OpenScene(ThrowEvaluationSceneBuilder.ScenePath, OpenSceneMode.Single);
         SessionState.SetBool(Pending, true);

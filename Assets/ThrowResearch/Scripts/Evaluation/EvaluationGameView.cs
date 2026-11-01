@@ -365,13 +365,16 @@ public sealed class EvaluationGameView : MonoBehaviour
         Header(x+labelWidth,"Baseline",manager.visualizer.baselineColor);
         Header(x+labelWidth+cell,"Proposed",manager.visualizer.proposedColor);
         var precision=manager.AttemptGroup.Precision;
-        string[] names={result.IsGroupMean?"평균 궤적 오차":"궤적 오차 (RMSE)",result.IsGroupMean?"평균 착지 오차":"착지 오차","묶음 일관성"};
+        string[] names={result.IsGroupMean?"Mean Trajectory RMSE":"Trajectory RMSE",result.IsGroupMean?"Mean Impact Error":"Impact Error","Precision (RMS Radius)"};
         double?[] baseline={result.Baseline.Rmse,result.Baseline.ImpactError,precision.Baseline.RmsRadius};
         double?[] proposed={result.Proposed.Rmse,result.Proposed.ImpactError,precision.Proposed.RmsRadius};
         for(int i=0;i<3;i++)
         {
             y+=32*s; Rule(y-2*s);
-            Label(x,y,labelWidth,names[i],Color.white);
+            var metricStyle=new GUIStyle(style);
+            while(metricStyle.fontSize>Mathf.RoundToInt(11*s)
+                && metricStyle.CalcSize(new GUIContent(names[i])).x>labelWidth-6*s) metricStyle.fontSize--;
+            Label(x,y,labelWidth,names[i],Color.white,metricStyle);
             bool comparable=i==2?precision.Comparable:!result.IsGroupMean || (i==0?result.RmseMeansComparable:result.ImpactMeansComparable);
             int better=comparable?LowerError(baseline[i],proposed[i]):0;
             void Value(float px,double? v,bool highlight)
@@ -383,8 +386,6 @@ public sealed class EvaluationGameView : MonoBehaviour
             Value(x+labelWidth+cell,proposed[i],better>0);
         }
         y+=31*s; Rule(y);
-        var foot=new GUIStyle(style) { fontSize=Mathf.RoundToInt(12*s), alignment=TextAnchor.MiddleRight };
-        Label(x,y+2*s,width,"오차·분산은 작을수록 좋음",muted,foot);
         var toggleStyle=new GUIStyle(style) { fontSize=Mathf.RoundToInt(14*s) };
         MakePassive(toggleStyle,Color.white);
         Rect toggle=new Rect(x,area.y+210*s,width,28*s);
@@ -398,6 +399,7 @@ public sealed class EvaluationGameView : MonoBehaviour
             +"\nReference 비행: "+Seconds(result.ReferenceFlightSeconds)+"\n"+TrajectoryEvaluationResult.Coordinates
             +"\n착지 오차: Impact Error (바닥 XZ 거리)"
             +"\n"+GroupPrecisionResult.Definition
+            +"\n"+ImpactEstimationDetails()
             +$"\n묶음 Baseline: {precision.Baseline.Count}/{precision.Baseline.Total}, 제외 {precision.Baseline.Excluded.Count} · "+precision.Baseline.Status
             +$"\n묶음 Proposed: {precision.Proposed.Count}/{precision.Proposed.Total}, 제외 {precision.Proposed.Excluded.Count} · "+precision.Proposed.Status
             +"\n"+(precision.Comparable?"동일 유효 Attempt 집합 · 단순 수치 비교":"유효 집합 다름/표본 부족 · Precision 우열 강조 안 함")
@@ -412,6 +414,17 @@ public sealed class EvaluationGameView : MonoBehaviour
         evaluationDetailScroll=GUI.BeginScrollView(viewport,evaluationDetailScroll,new Rect(0,0,contentWidth,contentHeight));
         ShadowLabel(new Rect(0,0,contentWidth,contentHeight),detail,detailStyle,muted);
         GUI.EndScrollView();
+    }
+
+    private string ImpactEstimationDetails()
+    {
+        var details=new List<string>();
+        foreach(var attempt in manager.AttemptGroup.Attempts)
+            if(attempt.Proposed?.EstimatedImpactDetails!=null)
+                details.Add(attempt.Label+": "+attempt.Proposed.EstimatedImpactDetails);
+        if(details.Count==0 && manager.Proposed?.EstimatedImpactDetails!=null)
+            details.Add(manager.Proposed.EstimatedImpactDetails);
+        return string.Join("\n",details);
     }
 
     private void EnsureEvaluationPanel()

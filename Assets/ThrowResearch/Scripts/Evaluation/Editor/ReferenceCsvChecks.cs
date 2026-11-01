@@ -87,7 +87,7 @@ public static class ReferenceCsvChecks
                 Require(manager.ReferenceMatchesAttempt == true && manager.ReferenceSha256 == hash, "Attempt association failed");
                 Require(manager.LoadedAttempt.Metadata.referenceSha256 == hash, "Metadata was assumed rather than checked");
                 Require(manager.ProposedRun == null && !manager.Running && !manager.ballRecorder.IsRecording, "Reference caused algorithm/physics/CSV execution");
-                Require(manager.Evaluation.Baseline.Rmse.HasValue && manager.Evaluation.Proposed.Rmse.HasValue == (i != 3 && i != 7), "Manager evaluation refresh failed");
+                Require(manager.Evaluation.Baseline.Rmse.HasValue && manager.Evaluation.Proposed.Rmse.HasValue, "Manager evaluation refresh failed");
                 var unchangedScore = manager.Evaluation;
                 ui.ToggleEvaluationDetails();
                 Require(ui.EvaluationDetailsExpanded && ReferenceEquals(unchangedScore,manager.Evaluation),"Details toggle recalculated metrics");
@@ -110,8 +110,9 @@ public static class ReferenceCsvChecks
                 bool incomplete = i == 3 || i == 7;
                 Transform proposed = manager.visualizer.transform.Find("Proposed Flight 1");
                 Transform proposedImpact = proposed.Find("Impact");
-                Require((proposedImpact != null && proposedImpact.gameObject.activeInHierarchy) == !incomplete
-                    && proposed.GetComponent<LineRenderer>().textureMode == (incomplete ? LineTextureMode.Tile : LineTextureMode.Stretch), "Incomplete Proposed regression");
+                Require(proposedImpact != null && proposedImpact.gameObject.activeInHierarchy
+                    && proposed.GetComponent<LineRenderer>().textureMode == LineTextureMode.Stretch
+                    && (manager.Proposed.EstimatedImpactDetails != null) == incomplete, "Proposed outcome presentation regression");
 
                 manager.PlaybackResults();
                 Require(double.IsPositiveInfinity(manager.visualizer.DisplayTime("Reference"))
@@ -140,7 +141,7 @@ public static class ReferenceCsvChecks
                 Advance(manager, end);
                 Require(double.IsPositiveInfinity(manager.visualizer.DisplayTime("Baseline")), "Reference extended replay duration");
                 Require(root.gameObject.activeInHierarchy && impact.gameObject.activeInHierarchy && line.positionCount == 55, "Final static Reference missing");
-                log.AppendLine($"|{i + 1:000}|true|3|{!incomplete}|true|");
+                log.AppendLine($"|{i + 1:000}|true|3|true|true|");
             }
             Require(manager.ball.Rigidbody.position == ballPosition, "Reference workflow moved physics Ball");
             var floor = manager.physicsEnvironment.Single(o => o.GetComponent<MeshCollider>() != null).GetComponent<MeshCollider>();

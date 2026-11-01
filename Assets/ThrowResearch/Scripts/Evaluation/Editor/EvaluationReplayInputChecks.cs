@@ -14,7 +14,7 @@ using UnityEngine;
 public static class EvaluationReplayInputChecks
 {
     private const string Output = "Temp/EvaluationReplayInputChecks";
-    private const string ReportFile = "Evaluation_Replay_Input_Report.md";
+    private const string ReportFile = "Logs/Evaluation_Replay_Input_Native_Report.md";
     private const string Pending = "EvaluationReplayInputChecks.Play";
     private static double deadline;
     private static int ticks;
@@ -22,6 +22,7 @@ public static class EvaluationReplayInputChecks
     [MenuItem("Throw Research/Validate Attempt Replay Inputs")]
     public static void Run()
     {
+        Directory.CreateDirectory("Logs");
         Directory.CreateDirectory(Output);
         var root = new GameObject("Replay input checks");
         try
