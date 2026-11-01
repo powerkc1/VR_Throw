@@ -976,6 +976,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 1971731481}
+  - component: {fileID: 1971731482}
   - component: {fileID: 1971731480}
   - component: {fileID: 1971731479}
   - component: {fileID: 1971731478}
@@ -1021,36 +1023,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 431557a4a828f8d429e180105459b211, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ProposedCThrowAlgorithm
-  gripReleaseThreshold: 0.2
-  triggerReleaseThreshold: 0.2
-  postReleaseFrames: 0
-  analogLookbackSeconds: 0.15
-  minimumAnalogDrop: 0.1
-  minimumAnalogDecreaseSeconds: 0.01
-  analogReboundTolerance: 0.04
-  releaseCenterAlpha: 0.65
-  motionSearchSeconds: 0.35
-  speedSmoothingSeconds: 0.035
-  minimumSpeedRise: 0.25
-  minimumSpeedRiseRatio: 0.15
-  minimumRiseDurationSeconds: 0.025
-  peakFalloff: 2
-  peakWeight: 1
-  peakRadiusSeconds: 0.08
-  peakFlatTopFraction: 0.3
-  peakGaussianSigmaSeconds: 0.035
-  releaseFalloff: 2
-  releaseWeight: 1
-  releaseRadiusSeconds: 0.08
-  releaseFlatTopFraction: 0.3
-  releaseGaussianSigmaSeconds: 0.035
-  weightCombination: 0
-  baseWeight: 0.1
-  minSampleDeltaTime: 0.0001
-  maxSampleDeltaTime: 0.075
-  maxAcceptedSegmentSpeed: 30
-  minimumWeightedSegments: 2
-  logThrowResult: 1
+  ball: {fileID: 389998478}
+  motionHistory: {fileID: 1971731475}
+  releaseModel: {fileID: 1971731481}
+  velocityModel: {fileID: 1971731482}
 --- !u!114 &1971731475
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1080,11 +1056,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ControllerReplayAdapter
   velocitySource: 0
-  heldPoseSource: 0
-  heldPoseCsvPath: 
-  rigidAttachVerified: 0
-  controllerToBallPosition: {x: 0, y: 0, z: 0}
-  controllerToBallRotation: {x: 0, y: 0, z: 0, w: 1}
+
 --- !u!114 &1971731477
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1169,3 +1141,64 @@ SceneRoots:
   - {fileID: 769090452}
   - {fileID: 1971731480}
   - {fileID: 444936238}
+
+--- !u!114 &1971731481
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1971731472}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 358e48b1fd24483286ec3853c6620717, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ProposedReleasePointModel
+  fingerDirectionLocal: {x: 0, y: 0, z: 1}
+  fingerTravelMeters: 0.07
+  openingStartThreshold: 0.85
+  gripReleasedThreshold: 0.2
+  velocityGain: 1
+  accelerationGain: 0.012
+  rotationGain: 0.006
+  maxObservationSeconds: 0.4
+
+--- !u!114 &1971731482
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1971731472}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 74a26e1a76b3486380c0092d91e49a0e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ProposedVelocityModel
+  gripReleaseThreshold: 0.2
+  analogLookbackSeconds: 0.15
+  minimumAnalogDrop: 0.1
+  minimumAnalogDecreaseSeconds: 0.01
+  analogReboundTolerance: 0.04
+  releaseCenterAlpha: 0.65
+  motionSearchSeconds: 0.35
+  speedSmoothingSeconds: 0.035
+  minimumSpeedRise: 0.25
+  minimumSpeedRiseRatio: 0.15
+  minimumRiseDurationSeconds: 0.025
+  peakFalloff: 2
+  peakWeight: 1
+  peakRadiusSeconds: 0.08
+  peakFlatTopFraction: 0.3
+  peakGaussianSigmaSeconds: 0.035
+  releaseFalloff: 2
+  releaseWeight: 1
+  releaseRadiusSeconds: 0.08
+  releaseFlatTopFraction: 0.3
+  releaseGaussianSigmaSeconds: 0.035
+  weightCombination: 0
+  baseWeight: 0.1
+  minSampleDeltaTime: 0.0001
+  maxSampleDeltaTime: 0.075
+  maxAcceptedSegmentSpeed: 30
+  minimumWeightedSegments: 2

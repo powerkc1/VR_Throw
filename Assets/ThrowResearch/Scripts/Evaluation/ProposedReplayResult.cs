@@ -7,10 +7,10 @@ public sealed class ProposedReplayResult
 {
     public string trialId, reason, outputPath;
     public ProposedReplayOutcome outcome;
-    public int suppliedRows, initialSkippedRows, recordedStateMismatchRows, recordedUnheldRows;
-    public double thresholdTime = -1, decisionTime = -1, baselineReleaseTime = -1;
-    public double poseTime = -1, poseAgeSeconds, replayStartTime = -1;
-    public bool thresholdRowDelivered, thresholdXriSelect, impactComplete;
+    public int suppliedRows, initialSkippedRows;
+    public double decisionTime = -1;
+    public double replayStartTime = -1;
+    public bool impactComplete;
     public float requiredHistorySeconds;
     public ThrowState launchState;
 }

@@ -227,7 +227,7 @@ public sealed class EvaluationGameView : MonoBehaviour
         bool enter = GUI.GetNameOfFocusedControl() == "EvaluationAttemptPath" && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return;
         if (GUI.Button(buttons[1], "CSV Load", button) || (enter && !Busy))
         { if (enter) Event.current.Use(); GUI.FocusControl(null); PathFieldFocused = false; Load(); }
-        GUI.enabled = !Busy && manager.Baseline != null;
+        GUI.enabled = !Busy && (manager.Baseline != null || manager.Proposed != null);
         if (GUI.Button(buttons[2], "Show All Trajectories", button)) manager.AttemptGroup.ShowAll();
         if (GUI.Button(buttons[3], "Replay", button)) manager.AttemptGroup.Replay();
         var group=manager.AttemptGroup;

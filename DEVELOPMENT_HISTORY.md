@@ -121,20 +121,35 @@
 3. **이론이나 방법:** 변경·이유·방법·제한의 짧은 템플릿으로 시간순 정리했다. 별도 이유가 없는 항목은 이유를 생략했다. 아키텍처 기준과 사용 안내는 변경 이력과 역할을 구분했다.
 4. **조건·제한 사항:** 영문 설명의 중복본과 상세 로그는 재수록하지 않았다. 삭제한 추적 문서는 이전 Git 커밋에서 확인할 수 있다. 문서 통합 때문에 알고리즘·Scene·CSV 계약을 바꾸지 않는다. 이번 정리 후 Runtime/Editor 컴파일과 링크·삭제 문서 참조를 다시 점검했으며, 기존 Play Mode 검사를 새로 실행한 것은 아니다.
 
+## 2026-11-02 — Controller CSV만으로 Proposed 실행
+
+- Proposed의 Held Ball 위치·회전을 Controller world pose로 재현하도록 변경했다. Adapter의 과거 Ball Pose 조회, 두 CSV의 Held 상태 대조, 40ms 제한과 관련 Inspector 설정·통계·알림·로그를 제거했다. 결과 Playback은 History를 다시 공급하지 않고 저장된 궤적만 재생한다.
+- 현재 Live에서 확인된 identity attach 관계를 재현해 Baseline이 먼저 놓은 뒤에도 알고리즘에 Controller 샘플을 계속 공급한다. 최초 `xri_select=1`에서 시작하고 이후 0인 행도 순서대로 전달한다. 기록값이나 미래 데이터를 보정·참조하지 않는다.
+- Baseline Ball CSV는 표시·비교용 선택 입력이다. 없거나 형식이 잘못돼도 Controller→기존 알고리즘→기존 Rigidbody→Proposed CSV 생성은 가능하다. 기존 C, IThrowAlgorithm/ThrowDecision/ThrowState, TestMode/Live 코드, 물리 설정과 CSV header는 유지했다. C′는 적용하지 않았다.
+- Runtime/Editor 컴파일 및 복제 Unity Play Mode에서 기존 10개와 추가 2개 입력을 검사했다. Ball CSV의 유무에 따른 발사 상태·전체 물리 궤적 동일, 잘못된 Baseline 격리, 다른 기존 알고리즘 교체, Cancel 시 미저장, 개별·전체 재생/카메라/Reference/Hover와 원본 해시 보존을 확인했다. 기존 정상 경로의 Proposed는 발견되지 않았고 신규 12개를 정상 경로에 복사했다. 기존 바닥 문제와 추정 Impact 처리는 유지했다. 재생성 12개 중 실제 Impact 미기록은 3개다. Unity 시작 시 기존 SearchDatabase 인덱싱 예외가 별도로 기록됐지만 기능 검사 종료 코드는 0이었다. 실제 기기·사용자 조작·화면 픽셀·Player 빌드는 검증하지 않았다.
+
+## 2026-11-02 — 최종 Algorithm C(C′) 연결과 공통 알고리즘 실행부 정리
+
+- main `e927494`의 릴리즈·속도 모델을 원본대로 도입하고 기존 `ProposedCThrowAlgorithm`의 내부를 C′ 연결 구현으로 교체했다. 파일명/GUID를 유지해 참조를 보존하며 구버전 C의 두 버튼·고정 대기 실행 코드는 제거했다. C와 C′를 별도 알고리즘 선택지로 남기지 않았다.
+- 두 모델을 기존 IThrowAlgorithm에 연결해 분리 결정과 ThrowState를 반환한다. 공통 평가 매니저의 C 클래스 확인·추가 프레임 제한·임계값 진단을 제거했고, 취소 사유는 선택적인 공통 IThrowAlgorithmDiagnostics로 받는다. Controller-only History, 기존 ThrowBall/Telemetry/CSV 계약을 유지했다.
+- Runtime/Editor 컴파일과 복제 Unity Play Mode에서 검증했다. 실제 12개 입력의 C′ 모델 직접 실행과 인터페이스 실행 결과가 일치했고, Ball CSV 유무/잘못된 Baseline 격리, Trigger 독립성, 합성 Live 초기 History/Replay 대응, 다른 알고리즘 교체, Cancel 시 미저장, 개별·전체 보기/재생/카메라/Reference/Hover를 확인했다. 기존 10개와 추가 60개 묶음 모두 성공해 C′ CSV 70개를 반영하고 이전 C CSV 70개는 ProposedArchive에 해시 검증 후 보관했다.
+- 원본 Controller/Ball, TestMode/ThrowController/ThrowBall/Recorder 및 물리 설정은 유지했다. 실제 Floor Impact 미기록과 기존 평가용 추정 처리는 그대로다. 실제 XR 입력·운동값 공급과 Live 분리 타이밍, 최종 화면 픽셀/Player 빌드는 미검증이다. Unity 시작 시 별도의 기존 SearchDatabase 예외가 기록됐지만 기능 검사 종료 코드는 0이었다. 알고리즘/설정을 바꾸면 기존 저장 결과를 보관한 뒤 재생성해야 하며 알고리즘별 저장 폴더 분리는 이번 범위에 포함하지 않았다.
+
 ## 현재 적용 상태와 검증 한계
 
+- **현재 알고리즘:** 기본 Proposed는 main의 원본 두 모델을 공통 계약에 연결한 최종 C(C′)다. 평가 실행부에 구버전 C 전용 판정은 없다.
 - **프레임워크:** Offline은 동일 입력의 서로 다른 처리 결과를 비교하는 개발·튜닝 환경이다. Live는 참가자가 두 조건을 실제 경험하며 수행하는 별도 사용자 평가다. Offline 결과만으로 Live 효과를 결론내리지 않는다.
 - **기록 계약:** Controller 42열, Ball 23열을 유지한다. 실제 Ball 상태 이름은 `is_held`, `release_event`, `impact_event`다. 기존 샘플의 `xri_select`가 모두 0인 문제를 가짜 값으로 보정하지 않았다.
 - **파일 위치:** Capture 입력 묶음은 `Application.persistentDataPath/ThrowTelemetry`, 묶음 Proposed는 `<묶음명>_Proposed CSV`, 단일 Proposed는 `ProposedTelemetry`다. 현재 PC의 기본 루트는 `C:/Users/mompu/AppData/LocalLow/DefaultCompany/VR_Throw`다. 저장소의 Assets 샘플은 자동 Capture 출력과 별개다.
 - **환경:** Evaluation은 TestMode의 Ball·Cube·Plane·Light를 생성 시 복사한 별도 Scene이다. TestMode 변경이 자동 반영되지 않는다. Scene Builder는 전체 Evaluation Scene을 다시 생성하므로 환경만 안전하게 갱신하는 도구로 취급하지 않는다. 두꺼운 바닥은 두 Scene에 같은 조건으로 반영할 후속 작업이다.
-- **현재 10개 묶음 수치:** 추정 포함 평균 RMSE는 Baseline 0.916136m / Proposed 1.034421m, 평균 착지 오차는 1.366497m / 2.118229m, Precision은 1.224901m / 0.926426m다. 모두 유효 개수 10개이며 알고리즘 우수성을 입증한 결론은 아니다.
+- **이전 Ball Pose 공급 방식의 10개 묶음 수치(재생성 전):** 추정 포함 평균 RMSE는 Baseline 0.916136m / Proposed 1.034421m, 평균 착지 오차는 1.366497m / 2.118229m, Precision은 1.224901m / 0.926426m다. 모두 유효 개수 10개이며 알고리즘 우수성을 입증한 결론은 아니다.
 - **확인한 검증:** Runtime/Editor 컴파일, 복제 Unity 6000.3.24f1 Scene/Play Mode, 실제 10개 입력·결과, 합성 계산·실패 조건, 원본 해시 보존, 기존 파일 비덮어쓰기, 전체/개별 재생·Reference·Hover·카메라 연결을 검사했다. 독립 계산과 최신 평균·Precision은 0.00001m 이내로 일치했다.
-- **남은 한계:** 정확한 Live Held pose 복원, 실행 간 월드 원점·방향 동일성, 통제된 반복 실험 조건, 추정점의 실제 충돌 대비 오차, 두꺼운 바닥 효과는 검증 완료가 아니다. 실제 사용자 입력 감각·최종 화면 픽셀·성능·XR 기기·Player 빌드도 별도 확인이 필요하다. 기존 Unity SearchDatabase 예외와 의도한 잘못된 입력 검사 로그를 기능 검사 결과와 구분한다.
+- **남은 한계:** 현재 확인한 identity attach 설정 이외의 Held pose 재현, 실행 간 월드 원점·방향 동일성, 통제된 반복 실험 조건, 추정점의 실제 충돌 대비 오차, 두꺼운 바닥 효과는 검증 완료가 아니다. 실제 사용자 입력 감각·최종 화면 픽셀·성능·XR 기기·Player 빌드도 별도 확인이 필요하다. 기존 Unity SearchDatabase 예외와 의도한 잘못된 입력 검사 로그를 기능 검사 결과와 구분한다.
 
 ## 핵심 코드 찾기
 
 - 순차 실행·결정 적용·저장 조율: `Assets/ThrowResearch/Scripts/Evaluation/ThrowEvaluationManager.cs`
-- Controller와 과거 Held pose 공급: `Assets/ThrowResearch/Scripts/Evaluation/ControllerReplayAdapter.cs`
+- Controller와 identity attach Held pose 공급: `Assets/ThrowResearch/Scripts/Evaluation/ControllerReplayAdapter.cs`
 - Algorithm C 판단과 보조 계산: `Assets/ThrowResearch/Scripts/Throw/ProposedCThrowAlgorithm.cs`, `CThrowReleaseDetector.cs`, `CThrowMotionDetector.cs`, `CThrowVelocityEstimator.cs`
 - Rigidbody 적용: `Assets/ThrowResearch/Scripts/Throw/ThrowBall.cs`
 - 궤적·착지 오차와 평균: `Assets/ThrowResearch/Scripts/Evaluation/TrajectoryEvaluation.cs`

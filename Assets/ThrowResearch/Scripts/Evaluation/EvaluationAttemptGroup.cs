@@ -50,7 +50,7 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
             bool single = IsAttemptFolder(RootPath);
             string[] folders = single ? new[] { RootPath } : Directory.GetDirectories(RootPath)
                 .Where(IsAttemptFolder).OrderBy(p => p, StringComparer.Ordinal).ToArray();
-            if (folders.Length == 0) throw new InvalidDataException("Controller/Ball CSV가 있는 Attempt 하위 폴더가 없습니다.");
+            if (folders.Length == 0) throw new InvalidDataException("Controller CSV가 있는 Attempt 하위 폴더가 없습니다.");
             OutputDirectory = single ? null : Path.Combine(OutputRootOverride ?? Application.persistentDataPath,
                 new DirectoryInfo(RootPath).Name + "_Proposed CSV");
             manager.SetGroupOutputDirectory(OutputDirectory);
@@ -113,12 +113,6 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
             // Validate before reusing a legacy result; never copy corrupt files.
             var input = manager.ballLoader.ResolveAttempt(entry.Folder);
             entry.ReferenceHash=input.Metadata.referenceSha256;
-            if (OutputDirectory != null)
-            {
-                string target=Path.Combine(OutputDirectory,input.TrialId+"_proposed_ball.csv");
-                string legacy=Path.Combine(Application.persistentDataPath,"ProposedTelemetry",input.TrialId+"_proposed_ball.csv");
-                if (!File.Exists(target) && File.Exists(legacy)) CopyLegacyResult(legacy,target);
-            }
             entry.Status="처리 중";
             manager.LoadAttemptAndPrepare(entry.Folder);
             waiting = true;
@@ -132,15 +126,6 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
             manager.ReportGroupNotice(entry.Label+": "+error.Message,EvaluationNoticeKind.Warning);
             if (next == attempts.Count) Complete();
         }
-    }
-
-    private void CopyLegacyResult(string source,string target)
-    {
-        manager.ballLoader.Load(source);
-        Directory.CreateDirectory(OutputDirectory);
-        string temporary=Path.Combine(OutputDirectory,".reuse-"+Guid.NewGuid().ToString("N")+".part");
-        try { File.Copy(source,temporary,false); File.Move(temporary,target); }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     private void CaptureActive()
@@ -157,7 +142,7 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
     private void Complete()
     {
         Loading=false;
-        int first=attempts.FindIndex(a=>a.Baseline!=null);
+        int first=attempts.FindIndex(a=>a.Baseline!=null || a.Proposed!=null);
         if (first>=0) Select(first);
         RefreshPrecision();
         int ready=attempts.Count(a=>a.Proposed!=null), incomplete=attempts.Count(a=>a.Proposed!=null && !a.HasImpact);
@@ -172,13 +157,13 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
         manager.visualizer.ClearGroupTrajectories();
         manager.attemptFolderPath=attempts[index].Folder;
         manager.LoadBaseline();
-        if (manager.Baseline!=null && attempts[index].Proposed!=null) manager.LoadProposedResult();
+        if (attempts[index].Proposed!=null) manager.LoadProposedResult();
         if (attempts[index].Proposed==null) manager.ReportGroupNotice(attempts[index].Status,EvaluationNoticeKind.Warning);
     }
 
     public void ShowAll()
     {
-        if (Busy || !attempts.Any(a=>a.Baseline!=null)) return;
+        if (Busy || !attempts.Any(a=>a.Baseline!=null || a.Proposed!=null)) return;
         manager.StopRecordedPlayback();
         replaying=false; ShowingAll=true;
         var view=manager.visualizer;

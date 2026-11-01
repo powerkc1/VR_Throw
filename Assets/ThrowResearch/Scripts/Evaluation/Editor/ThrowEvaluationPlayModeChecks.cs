@@ -130,7 +130,7 @@ public static class ThrowEvaluationPlayModeChecks
                 Require(rect.xMin >= controls.xMin - 0.01f && rect.yMin >= controls.yMin - 0.01f
                     && rect.xMax <= controls.xMax + 0.01f && rect.yMax <= controls.yMax + 0.01f, "Action outside control area");
             var rows = EvaluationGameView.ButtonRects(size.x, size.y);
-            Require(rows.Length == 3 && rows.All(r => r.x == rows[0].x && r.width == rows[0].width && r.height == rows[0].height), "Three rows not aligned");
+            Require(rows.Length == 4 && rows.All(r => r.x == rows[0].x && r.width == rows[0].width && r.height == rows[0].height), "Four action rows not aligned");
             var path = EvaluationGameView.PathRect(size.x, size.y);
             Require(path.xMin >= controls.xMin - 0.01f && path.yMin >= controls.yMin - 0.01f
                 && path.xMax <= controls.xMax + 0.01f && path.yMax <= controls.yMax + 0.01f, "Path field outside controls");

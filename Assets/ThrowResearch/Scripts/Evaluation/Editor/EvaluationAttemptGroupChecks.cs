@@ -127,9 +127,9 @@ public static class EvaluationAttemptGroupChecks
                 m.ClearReference(); Require(m.Evaluation.IsGroupMean && m.Evaluation.Baseline.Rmse==null,"Reference clear left stale means");
                 m.LoadReferenceCsv(SessionState.GetString(Ref,"")); m.SetReferenceVisible(true);
                 Require(m.Evaluation.Baseline.RmseCount==10,"Mean recovery after Reference reload");
-                int inputCount=m.ReplayInputReport.processed;
+                int inputCount=m.history.Count;
                 g.Replay(); g.AdvancePlayback(0.2);
-                Require(m.ReplayInputReport.processed==inputCount && !m.Running && !m.ballRecorder.IsRecording,"Group replay invoked inputs/physics/recorder");
+                Require(m.history.Count==inputCount && !m.Running && !m.ballRecorder.IsRecording,"Group replay invoked inputs/physics/recorder");
                 Require(m.visualizer.transform.Find("Reference Flight 1").GetComponent<LineRenderer>().positionCount==55,"Reference became progressive");
                 Require(m.visualizer.transform.Find("Baseline#0 Flight 1").GetComponent<LineRenderer>().positionCount>1,"Group playback not progressive");
                 Require(double.IsPositiveInfinity(m.visualizer.DisplayTime("Reference")),"Reference clock not static");

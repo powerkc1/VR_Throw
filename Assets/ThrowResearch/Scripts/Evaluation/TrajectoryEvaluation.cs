@@ -30,7 +30,7 @@ public static class TrajectoryEvaluation
         BallTrajectoryData proposed, bool verified)
     {
         var result = new TrajectoryEvaluationResult();
-        if (!verified || reference == null || baseline == null)
+        if (!verified || reference == null || (baseline == null && proposed == null))
         {
             result.Status = !verified ? "계산 불가: Reference·Attempt 해시 대응 미확인/불일치" : "계산 불가: 데이터 누락";
             result.Window = "비교 구간 없음";

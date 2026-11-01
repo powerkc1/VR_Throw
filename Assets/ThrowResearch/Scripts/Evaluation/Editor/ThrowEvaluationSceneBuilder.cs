@@ -49,9 +49,7 @@ public static class ThrowEvaluationSceneBuilder
         manager.replayAdapter = root.AddComponent<ControllerReplayAdapter>();
         manager.history = root.AddComponent<ThrowMotionHistory>();
         manager.proposedAlgorithm = root.AddComponent<ProposedCThrowAlgorithm>();
-        var cSettings = new SerializedObject(manager.proposedAlgorithm);
-        cSettings.FindProperty("postReleaseFrames").intValue = 0;
-        cSettings.ApplyModifiedPropertiesWithoutUndo();
+        ((ProposedCThrowAlgorithm)manager.proposedAlgorithm).Configure(ball, manager.history);
         manager.visualizer = root.AddComponent<BallTrajectoryVisualizer>();
         manager.ball = ball;
         manager.ballRecorder = recorder;
@@ -115,10 +113,12 @@ public static class ThrowEvaluationSceneBuilder
         algorithm.EndThrow();
         UnityEngine.Object.DestroyImmediate(backtrackCheck);
         history.End();
-        rejected = false;
-        try { manager.replayAdapter.Validate(controller.Samples, controller.Samples[0].time); }
-        catch (InvalidOperationException) { rejected = true; }
-        Require(rejected, "Unknown held pose must prevent simulation");
+        manager.replayAdapter.BeginAlgorithmReplay(history, 0);
+        var supplied = new ProposedReplayResult();
+        Require(!manager.replayAdapter.FeedAlgorithmReplay(controller.Samples[0], null, history, supplied)
+            && history.Count == 0, "Unheld legacy input must not be repaired");
+        manager.replayAdapter.EndAlgorithmReplay();
+        history.End();
 
         // Known synthetic state is a contract check only, never a trial result.
         var temporary = new GameObject("Launch Contract Check");
@@ -140,7 +140,7 @@ public static class ThrowEvaluationSceneBuilder
         var exported = manager.ballLoader.Load(testRecorder.LastSavedPath);
         Require(exported.Samples.Count == 1 && exported.Segments.Count == 1 && exported.Samples[0].position == state.position, "Export round trip failed");
         UnityEngine.Object.DestroyImmediate(temporary);
-        Debug.Log("[Evaluation Checks] PASS: schemas, two flight segments, future exclusion, timestamp rejection, history reset, missing-pose guard, atomic launch telemetry, Proposed filename and CSV round trip. Synthetic fixture exported only under Temp/EvaluationContractChecks, never as a research trial.");
+        Debug.Log("[Evaluation Checks] PASS: schemas, two flight segments, future exclusion, timestamp rejection, history reset, Controller-only initial selection guard, atomic launch telemetry, Proposed filename and CSV round trip. Synthetic fixture exported only under Temp/EvaluationContractChecks, never as a research trial.");
     }
 
     private static void Require(bool condition, string message)

@@ -26,12 +26,12 @@ public class ThrowEvaluationManager : MonoBehaviour
     [Tooltip("Capture collision environment copied without changing colliders/materials/layers.")]
     public GameObject[] physicsEnvironment;
     [Header("CSV 입력")]
-    [Tooltip("비워 두면 기존 CSV 두 경로를 사용합니다. 입력하면 Attempt 폴더에서 CSV 두 개와 metadata를 검증합니다. 상대 경로는 persistentDataPath/ThrowTelemetry 기준입니다.")]
+    [Tooltip("비워 두면 개별 CSV 경로를 사용합니다. Attempt의 Controller CSV와 metadata를 읽고, Ball CSV는 선택적으로 비교에 사용합니다. 상대 경로는 persistentDataPath/ThrowTelemetry 기준입니다.")]
     public string attemptFolderPath = "";
     public string controllerCsvPath = "Assets/ThrowResearch/ThrowData/Test/20261005_215221_908_trial_001_controller.csv";
     public string baselineCsvPath = "Assets/ThrowResearch/ThrowData/Test/20261005_215221_908_trial_001_ball.csv";
     public bool loadBaselineOnStart = true;
-    [Tooltip("Explicit CSV time at which replay begins held. -1 requires selection. xri_select is not repaired.")]
+    [Tooltip("선택적 Controller 시작 시각. -1이면 처음부터 읽어 최초 xri_select=1에서 시작합니다. 기록값은 보정하지 않습니다.")]
     public double heldStartTime = -1;
     public float playbackSpeed = 1;
     public float maxFlightSeconds = 10;
@@ -85,16 +85,13 @@ public class ThrowEvaluationManager : MonoBehaviour
     public EvaluationAttemptInput LoadedAttempt { get; private set; }
     public string LoadedControllerPath { get; private set; }
     public string LoadedBallPath { get; private set; }
-    public ReplayInputReport ReplayInputReport { get; private set; }
     public ProposedReplayResult ProposedRun { get; private set; }
     // Test harness override is intentionally not serialized or shown in the Inspector.
     private string replayOutputDirectoryOverride;
     private string groupOutputDirectory;
     public string ProposedOutputDirectory => string.IsNullOrEmpty(replayOutputDirectoryOverride)
         ? groupOutputDirectory ?? Path.Combine(Application.persistentDataPath, "ProposedTelemetry") : replayOutputDirectoryOverride;
-    private bool attemptAlgorithmRun;
     private double runStartTime;
-    private int replayInputIndex;
     private ThrowData controllerData;
     private IThrowAlgorithm algorithm;
     private int nextSample;
@@ -172,7 +169,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         }
         attemptFolderPath = folder;
         LoadBaseline();
-        if (Baseline == null || LoadedAttempt == null) return;
+        if (LoadedControllerPath == null || LoadedAttempt == null) return;
         string existing = Path.Combine(ProposedOutputDirectory, LoadedAttempt.TrialId + "_proposed_ball.csv");
         if (File.Exists(existing)) LoadProposedResult();
         else StartProposed(false);
@@ -194,39 +191,40 @@ public class ThrowEvaluationManager : MonoBehaviour
             }
             else
             {
-                ValidateTrialPair();
-                LoadedControllerPath = Path.GetFullPath(controllerCsvPath);
-                LoadedBallPath = Path.GetFullPath(baselineCsvPath);
+                ValidateControllerPath();
+                LoadedControllerPath = Path.GetFullPath(controllerCsvPath.Trim().Trim('"'));
+                LoadedBallPath = string.IsNullOrWhiteSpace(baselineCsvPath) ? null : baselineCsvPath.Trim().Trim('"');
+                controllerData = controllerLoader.LoadPath(LoadedControllerPath);
             }
-            Baseline = ballLoader.Load(LoadedBallPath);
-            if (LoadedAttempt != null)
+            // Optional comparison input: its absence or failure must never stop
+            // the independent Controller -> algorithm -> physics path.
+            string baselineIssue = null;
+            if (!string.IsNullOrEmpty(LoadedBallPath) && File.Exists(LoadedBallPath))
             {
-                bool impact = false;
-                foreach (var sample in Baseline.Samples) impact |= sample.impactEvent;
-                if ((LoadedAttempt.Metadata.outcome == "impact") != impact)
-                    throw new InvalidDataException("metadata.outcome과 Ball CSV의 impact 기록이 일치하지 않습니다.");
-                ReplayInputReport = replayAdapter.ValidateRecordedHeldInputs(controllerData.Samples, Baseline, history);
+                try
+                {
+                    LoadedBallPath = Path.GetFullPath(LoadedBallPath);
+                    string expected = Path.GetFileName(LoadedControllerPath).Replace("_controller.csv", "_ball.csv");
+                    if (Path.GetFileName(LoadedBallPath) != expected)
+                        throw new InvalidDataException("Baseline과 Controller의 Trial ID가 일치하지 않습니다.");
+                    Baseline = ballLoader.Load(LoadedBallPath);
+                    if (LoadedAttempt != null && ((LoadedAttempt.Metadata.outcome == "impact") != Baseline.Samples.Any(row => row.impactEvent)))
+                        throw new InvalidDataException("metadata.outcome과 Baseline Impact 기록이 일치하지 않습니다.");
+                }
+                catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException || error is ArgumentException)
+                {
+                    Baseline = null;
+                    baselineIssue = error.Message;
+                }
             }
             resultPlayback = false;
             visualizer.SetPlaybackEnabled(false);
-            visualizer.SetTrajectory("Baseline", Baseline);
+            visualizer.SetTrajectory("Baseline", Baseline ?? EmptyTrajectory());
             visualizer.SetVisibleTime(double.PositiveInfinity);
+            Status = Baseline == null ? "Controller를 불러왔습니다. Baseline은 미연결입니다."
+                : "Controller와 비교용 Baseline을 불러왔습니다.";
             Notify("CSV 불러오기 완료.", EvaluationNoticeKind.Success);
-            int completed = 0;
-            foreach (var segment in Baseline.Segments) if (BallTrajectoryVisualizer.IsVisibleFlight(segment)) completed++;
-            Status = $"Baseline을 불러왔습니다. Release→impact 구간 {completed}개를 표시합니다. Proposed에는 시작 시간과 잡고 있는 공의 위치·회전 정보가 필요합니다.";
-            if (LoadedAttempt != null)
-            {
-                Status = $"Attempt {LoadedAttempt.Metadata.attempt:D3}: Held 공급 {ReplayInputReport.appliedHeld}행, 대응 불가 {ReplayInputReport.UnavailableSamples}행. "
-                    + "Algorithm C 미실행. 상세 제한은 Console에서 확인해 주세요.";
-                Debug.Log("[Evaluation Input] " + LoadedAttempt.FolderPath + "\n" + ReplayInputReport.Summary
-                    + "\n첫 제한: " + (ReplayInputReport.firstIssue ?? "없음"));
-                if (ReplayInputReport.UnavailableSamples > 0)
-                {
-                    Debug.LogWarning("[Evaluation Input] 정확한 전체 입력 복원이 아닙니다. " + ReplayInputReport.Summary);
-                    Notify("일부 입력 대응 불가.", EvaluationNoticeKind.Warning);
-                }
-            }
+            if (baselineIssue != null) Notify("Baseline 비교 제외: " + baselineIssue, EvaluationNoticeKind.Warning);
             RefreshObservationBounds();
             LoadObserverHeadPose();
             ValidateReferenceAssociation();
@@ -237,7 +235,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void ResetLoadedInputs()
     {
         resultPlayback = false;
-        if (history != null) replayAdapter.ResetRecordedHeldReplay(history);
+        if (history != null) history.End();
         Baseline = Proposed = null;
         RefreshEvaluation();
         ReferenceMatchesAttempt = null;
@@ -245,10 +243,8 @@ public class ThrowEvaluationManager : MonoBehaviour
         LoadedAttempt = null;
         LoadedControllerPath = LoadedBallPath = null;
         controllerData = null;
-        ReplayInputReport = null;
         ProposedRun = null;
         replayAdapter.EndAlgorithmReplay();
-        replayInputIndex = 0;
         observerHeadPose = null;
         hasUserObservationBounds = hasObservationBounds = false;
         lastViewAspect = -1;
@@ -267,36 +263,25 @@ public class ThrowEvaluationManager : MonoBehaviour
             // ContextMenu runs reload independently; the Game View workflow has just
             // validated these same inputs and can proceed without a duplicate load.
             if (reloadInputs) LoadBaseline();
-            if (Baseline == null)
+            if (LoadedControllerPath == null)
             {
                 ProposedRun = new ProposedReplayResult { outcome = ProposedReplayOutcome.InputUnavailable, reason = Status };
                 return;
             }
-            attemptAlgorithmRun = LoadedAttempt != null;
             ProposedRun = new ProposedReplayResult { outcome = ProposedReplayOutcome.Running };
             if (!float.IsFinite(playbackSpeed) || !float.IsFinite(maxFlightSeconds) || playbackSpeed <= 0 || maxFlightSeconds <= 0)
                 throw new InvalidOperationException("재생 속도와 최대 비행 시간은 유한한 양수여야 합니다.");
             if (Time.timeScale != 1 || !Mathf.Approximately(Time.fixedDeltaTime, 0.02f) || Physics.gravity != new Vector3(0, -9.81f, 0))
                 throw new InvalidOperationException("Capture와 같은 물리 조건이 필요합니다: Time Scale 1, Fixed Timestep 0.02초, 중력 (0,-9.81,0).");
             algorithm = proposedAlgorithm as IThrowAlgorithm ?? throw new InvalidOperationException("IThrowAlgorithm을 구현한 알고리즘 컴포넌트를 연결해 주세요.");
-            var cAlgorithm = algorithm as ProposedCThrowAlgorithm;
-            if (cAlgorithm != null && cAlgorithm.PostReleaseFrames != 0)
-                throw new InvalidOperationException("현재 Evaluation replay는 Algorithm C의 Post Release Frames=0만 지원합니다. Live의 기본값 3은 변경하지 않습니다.");
             controllerData = controllerData ?? controllerLoader.LoadPath(LoadedControllerPath);
-            if (attemptAlgorithmRun)
+            nextSample = 0;
+            if (heldStartTime >= 0 && LoadedAttempt == null)
             {
-                nextSample = 0;
-                runStartTime = controllerData.Samples[0].time;
+                nextSample = controllerData.Samples.FindIndex(row => row.time == heldStartTime);
+                if (nextSample < 0) throw new InvalidDataException("Held Start Time은 Controller CSV의 time과 일치해야 합니다.");
             }
-            else
-            {
-                if (heldStartTime < 0) throw new InvalidDataException("개별 CSV 모드의 Held Start Time을 지정해 주세요. Attempt 모드에서는 자동으로 시작합니다.");
-                nextSample = controllerData.Samples.FindIndex(s => s.time >= heldStartTime);
-                if (nextSample < 0 || controllerData.Samples[nextSample].time != heldStartTime)
-                    throw new InvalidDataException("Held Start Time은 Controller CSV에 기록된 time과 일치해야 합니다.");
-                replayAdapter.Validate(controllerData.Samples, heldStartTime);
-                runStartTime = heldStartTime;
-            }
+            runStartTime = controllerData.Samples[nextSample].time;
             string file = Path.GetFileName(LoadedControllerPath);
             const string suffix = "_controller.csv";
             if (!file.EndsWith(suffix, StringComparison.Ordinal)) throw new InvalidOperationException("Controller 파일 이름은 <trial_id>_controller.csv 형식이어야 합니다.");
@@ -321,8 +306,7 @@ public class ThrowEvaluationManager : MonoBehaviour
             ball.Rigidbody.isKinematic = true;
             float required = (algorithm as IThrowHistoryRequirement)?.RequiredHistorySeconds ?? 0;
             ProposedRun.requiredHistorySeconds = required;
-            if (attemptAlgorithmRun) replayAdapter.BeginAlgorithmReplay(Baseline, history, required);
-            else { history.BeginReplay(); history.EnsureMinimumHistorySeconds(required); }
+            replayAdapter.BeginAlgorithmReplay(history, required);
             algorithm.BeginThrow();
             ballRecorder.BeginReplayTrial(trialId, ProposedOutputDirectory);
             Proposed = new BallTrajectoryData(null, Array.Empty<BallTrajectorySample>());
@@ -344,7 +328,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     {
         if (!Running)
         {
-            if (resultPlayback && Baseline != null)
+            if (resultPlayback && (Baseline != null || Proposed != null))
             {
                 try
                 {
@@ -375,10 +359,9 @@ public class ThrowEvaluationManager : MonoBehaviour
 
     private void AdvanceResultPlayback(double targetTime)
     {
-        double end = Baseline.Samples[Baseline.Samples.Count - 1].time;
+        double end = Baseline?.Samples.LastOrDefault().time ?? double.NegativeInfinity;
         if (Proposed != null && Proposed.Samples.Count > 0) end = Math.Max(end, Proposed.Samples[Proposed.Samples.Count - 1].time);
         cursor = Math.Min(targetTime, end);
-        AdvanceRecordedInputs(cursor);
         visualizer.SetVisibleTime(cursor);
         if (cursor >= end)
         {
@@ -398,19 +381,7 @@ public class ThrowEvaluationManager : MonoBehaviour
                 var row = controllerData.Samples[nextSample];
                 if (row.time > targetTime) return;
                 nextSample++;
-                var c = algorithm as ProposedCThrowAlgorithm;
-                bool threshold = c != null && row.grip <= c.GripReleaseThreshold && row.trigger <= c.TriggerReleaseThreshold;
-                if (threshold && ProposedRun.thresholdTime < 0)
-                {
-                    ProposedRun.thresholdTime = row.time;
-                    ProposedRun.thresholdXriSelect = row.xriSelect;
-                }
-                if (attemptAlgorithmRun)
-                {
-                    if (!replayAdapter.FeedAlgorithmReplay(row, ball, history, ProposedRun)) continue;
-                }
-                else replayAdapter.Feed(row, ball, history);
-                if (threshold && row.time == ProposedRun.thresholdTime) ProposedRun.thresholdRowDelivered = true;
+                if (!replayAdapter.FeedAlgorithmReplay(row, ball, history, ProposedRun)) continue;
                 ballRecorder.SetReplayClock(row.time, row.time - runStartTime, Time.frameCount);
                 ballRecorder.RecordReplayHeldSample();
                 if (algorithm.TryDecide(history, out ThrowDecision decision))
@@ -418,7 +389,7 @@ public class ThrowEvaluationManager : MonoBehaviour
                     ProposedRun.decisionTime = row.time;
                     if (decision.executionType == ThrowExecutionType.Cancel)
                     {
-                        StopProposed(ProposedReplayOutcome.Cancelled, c?.LastFailureReason ?? "알고리즘이 투척을 취소했습니다.");
+                        StopProposed(ProposedReplayOutcome.Cancelled, (algorithm as IThrowAlgorithmDiagnostics)?.LastFailureReason ?? "알고리즘이 투척을 취소했습니다.");
                         return;
                     }
                     ProposedRun.launchState = decision.state;
@@ -468,9 +439,6 @@ public class ThrowEvaluationManager : MonoBehaviour
         ProposedRun.outcome = ProposedReplayOutcome.Success;
         ProposedRun.outputPath = ballRecorder.LastSavedPath;
         foreach (var sample in recorded.Samples) ProposedRun.impactComplete |= sample.impactEvent;
-        // Comparison only, after the algorithm/physics run. Never provided to algorithm input.
-        foreach (var sample in Baseline.Samples)
-            if (sample.releaseEvent) { ProposedRun.baselineReleaseTime = sample.time; break; }
         visualizer.SetTrajectory("Proposed", Proposed);
         Status = "Proposed 결과 준비. 저장: " + ballRecorder.LastSavedPath;
         RefreshObservationBounds();
@@ -504,7 +472,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     [ContextMenu("Load Existing Proposed Result")]
     public void LoadProposedResult()
     {
-        if (Running || Baseline == null || LoadedControllerPath == null) return;
+        if (Running || LoadedControllerPath == null) return;
         try
         {
             string file = Path.GetFileName(LoadedControllerPath);
@@ -524,15 +492,11 @@ public class ThrowEvaluationManager : MonoBehaviour
         catch (Exception e) { Fail(e); }
     }
 
-    private void ValidateTrialPair()
+    private void ValidateControllerPath()
     {
-        string controllerFile = Path.GetFileName(controllerCsvPath);
-        const string suffix = "_controller.csv";
-        if (!controllerFile.EndsWith(suffix, StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(controllerCsvPath) ||
+            !Path.GetFileName(controllerCsvPath.Trim().Trim('"')).EndsWith("_controller.csv", StringComparison.Ordinal))
             throw new InvalidOperationException("Controller 파일 이름은 <trial_id>_controller.csv 형식이어야 합니다.");
-        string expectedBall = controllerFile.Substring(0, controllerFile.Length - suffix.Length) + "_ball.csv";
-        if (Path.GetFileName(baselineCsvPath) != expectedBall)
-            throw new InvalidOperationException("Baseline과 Controller 파일은 같은 trial ID를 사용해야 합니다.");
     }
 
     public void SetReference(BallTrajectoryData reference)
@@ -612,7 +576,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     [ContextMenu("Playback Results")]
     public void PlaybackResults()
     {
-        if (Running || Baseline == null) return;
+        if (Running || (Baseline == null && Proposed == null && LoadedControllerPath == null)) return;
         if (!float.IsFinite(playbackSpeed) || playbackSpeed <= 0)
         {
             Fail(new InvalidOperationException("재생 속도는 유한한 양수여야 합니다."));
@@ -624,31 +588,14 @@ public class ThrowEvaluationManager : MonoBehaviour
             LoadProposedResult();
             if (Proposed == null) return;
         }
-        if (LoadedAttempt != null)
-        {
-            replayAdapter.BeginRecordedHeldReplay(Baseline, history);
-            ReplayInputReport = replayAdapter.InputReport;
-            replayInputIndex = 0;
-            cursor = Math.Min(Baseline.Samples[0].time, controllerData.Samples[0].time);
-            AdvanceRecordedInputs(cursor);
-        }
-        else cursor = Baseline.Samples[0].time;
+        var starts = new[] { Baseline, Proposed }.Where(data => data != null && data.Samples.Count > 0)
+            .Select(data => data.Samples[0].time).ToArray();
+        if (starts.Length == 0) return;
+        cursor = starts.Min();
         resultPlayback = true;
         visualizer.SetPlaybackEnabled(true);
         visualizer.SetVisibleTime(cursor);
         Notify("재생 시작.");
-    }
-
-    private void AdvanceRecordedInputs(double targetTime)
-    {
-        if (LoadedAttempt == null || ReplayInputReport == null || ReplayInputReport.Complete) return;
-        while (replayInputIndex < controllerData.Samples.Count && controllerData.Samples[replayInputIndex].time <= targetTime)
-            replayAdapter.FeedRecordedHeld(controllerData.Samples[replayInputIndex++], history);
-        if (replayInputIndex == controllerData.Samples.Count)
-        {
-            replayAdapter.EndRecordedHeldReplay(history);
-            Debug.Log("[Evaluation Input] " + ReplayInputReport.Summary);
-        }
     }
 
     public void ShowAll() => ShowAllCore(true);
@@ -656,7 +603,6 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void ShowAllCore(bool announce)
     {
         resultPlayback = false;
-        if (LoadedAttempt != null) replayAdapter.EndRecordedHeldReplay(history, false);
         visualizer.SetPlaybackEnabled(false);
         visualizer.SetVisibleTime(double.PositiveInfinity);
         if (announce) Notify("전체 궤적 표시.");
@@ -675,7 +621,6 @@ public class ThrowEvaluationManager : MonoBehaviour
             ProposedRun.reason = error.Message;
         }
         Running = resultPlayback = false;
-        if (LoadedAttempt != null) replayAdapter.EndRecordedHeldReplay(history, false);
         if (visualizer != null) { visualizer.SetSimulationVisible(false); visualizer.SetPlaybackEnabled(false); }
         algorithm?.EndThrow();
         replayAdapter.EndAlgorithmReplay();
@@ -694,7 +639,6 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void OnDisable()
     {
         Running = resultPlayback = false;
-        if (LoadedAttempt != null) replayAdapter.EndRecordedHeldReplay(history, false);
         if (visualizer != null) visualizer.SetPlaybackEnabled(false);
         algorithm?.EndThrow();
         replayAdapter.EndAlgorithmReplay();

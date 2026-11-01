@@ -46,13 +46,13 @@ public class BallCsvLoader : MonoBehaviour
             : Path.Combine(Application.persistentDataPath, "ThrowTelemetry", folderPath));
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("Attempt 폴더가 없습니다: " + folder);
         string[] controllers = Directory.GetFiles(folder, "*_controller.csv");
-        string[] balls = Directory.GetFiles(folder, "*_ball.csv");
-        if (controllers.Length != 1 || balls.Length != 1)
-            throw new InvalidDataException("Attempt 폴더에는 Controller CSV와 Baseline Ball CSV가 각각 하나씩 있어야 합니다: " + folder);
+        if (controllers.Length != 1)
+            throw new InvalidDataException("Attempt 폴더에는 Controller CSV가 하나 있어야 합니다: " + folder);
         string id = Path.GetFileName(controllers[0]);
         id = id.Substring(0, id.Length - "_controller.csv".Length);
-        if (Path.GetFileName(balls[0]) != id + "_ball.csv")
-            throw new InvalidDataException("Controller와 Ball CSV의 Trial/Attempt ID가 일치하지 않습니다.");
+        // Baseline is optional and resolved by exact ID; unrelated files never
+        // become algorithm input or prevent Controller-only execution.
+        string ballPath = Path.Combine(folder, id + "_ball.csv");
         if (new DirectoryInfo(folder).Name != id)
             throw new InvalidDataException($"Attempt 폴더 이름과 CSV의 Trial/Attempt ID가 일치하지 않습니다. 폴더={folder}, 파일 ID={id}");
         var match = Regex.Match(id, @"^(?<session>.+)_trial_(?<trial>\d+)_attempt_(?<attempt>\d+)$");
@@ -74,7 +74,7 @@ public class BallCsvLoader : MonoBehaviour
             || !DateTimeOffset.TryParse(metadata.timestampUtc, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             throw new InvalidDataException("metadata의 outcome 또는 timestampUtc가 유효하지 않습니다.");
         // referenceSource is provenance only. Never open it or require it to exist here.
-        return new EvaluationAttemptInput(folder, id, controllers[0], balls[0], metadataPath, json, metadata);
+        return new EvaluationAttemptInput(folder, id, controllers[0], ballPath, metadataPath, json, metadata);
     }
 
     public BallTrajectoryData Load(string path)
