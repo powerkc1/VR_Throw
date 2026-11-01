@@ -20,6 +20,7 @@ public static class AlgorithmCReplayChecks
 
     public static void Run()
     {
+        FrameworkIntegrationChecks.Run();
         EvaluationReplayInputChecks.Run();
         EditorSceneManager.OpenScene(ThrowEvaluationSceneBuilder.ScenePath,OpenSceneMode.Single);
         SessionState.SetBool(Pending,true);

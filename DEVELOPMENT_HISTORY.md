@@ -135,6 +135,13 @@
 - Runtime/Editor 컴파일과 복제 Unity Play Mode에서 검증했다. 실제 12개 입력의 C′ 모델 직접 실행과 인터페이스 실행 결과가 일치했고, Ball CSV 유무/잘못된 Baseline 격리, Trigger 독립성, 합성 Live 초기 History/Replay 대응, 다른 알고리즘 교체, Cancel 시 미저장, 개별·전체 보기/재생/카메라/Reference/Hover를 확인했다. 기존 10개와 추가 60개 묶음 모두 성공해 C′ CSV 70개를 반영하고 이전 C CSV 70개는 ProposedArchive에 해시 검증 후 보관했다.
 - 원본 Controller/Ball, TestMode/ThrowController/ThrowBall/Recorder 및 물리 설정은 유지했다. 실제 Floor Impact 미기록과 기존 평가용 추정 처리는 그대로다. 실제 XR 입력·운동값 공급과 Live 분리 타이밍, 최종 화면 픽셀/Player 빌드는 미검증이다. Unity 시작 시 별도의 기존 SearchDatabase 예외가 기록됐지만 기능 검사 종료 코드는 0이었다. 알고리즘/설정을 바꾸면 기존 저장 결과를 보관한 뒤 재생성해야 하며 알고리즘별 저장 폴더 분리는 이번 범위에 포함하지 않았다.
 
+## 2026-11-02 — main 통합 충돌 해결 및 기존 프레임워크 복구
+
+- 별도 통합 브랜치에서 main `e927494`를 병합하고 `ProposedCThrowAlgorithm.cs` 충돌은 검증된 `1e38ce9` 구현으로 해결했다. main에서 자동 반영된 ThrowController/ThrowBall/ThrowInputSource/ThrowMotionHistory/ThrowTrialManager와 TestMode 연결도 기존 검증 구성으로 명시적으로 복구했다. 새 2x2 제어 구조의 전용 Editor·선택 유지 Reader·XRI 모델 및 meta는 제거했다.
+- 충돌 파일만 선택하면 main의 새 프레임워크가 남기 때문에 전체 병합 결과를 맞췄다. C′ 원본 계산, 공통 IThrowAlgorithm과 Controller-only Evaluation은 유지했다. 팀원 A의 미병합 최신 작업을 새로 반영하거나 Threshold를 변경한 작업은 아니다.
+- 통합 후 Runtime/Editor 컴파일과 복제 Unity Play Mode를 검사했다. 두 Scene의 기존 알고리즘 슬롯·Grab Policy·Recorder·C′ 참조 및 누락 스크립트 없음, Ball/Floor/Cube 물리 일치를 확인했다. 실제 12개 상세 대조와 10+60개 묶음 실행, 기존 UI/재생/평가 검사를 통과했다. 원본 입력과 정상 경로의 Proposed 70개 해시를 보존했다.
+- 원래 PR 브랜치에 통합 결과를 반영하되 main 자체를 병합하는 단계는 별도다. TestMode는 로컬 검증 버전으로 복구했으며 팀원 A의 최종 최신화는 후속 병합으로 관리한다. 실제 XR 기기·화면 픽셀 검증은 포함하지 않았다. 시작 시 기존 Unity SearchDatabase 예외가 별도로 기록됐지만 기능 검사 종료 코드는 0이었다.
+
 ## 현재 적용 상태와 검증 한계
 
 - **현재 알고리즘:** 기본 Proposed는 main의 원본 두 모델을 공통 계약에 연결한 최종 C(C′)다. 평가 실행부에 구버전 C 전용 판정은 없다.

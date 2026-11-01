@@ -18,6 +18,12 @@
 - 평가 매니저는 특정 알고리즘의 클래스·임계값·추가 프레임을 검사하지 않는다. 선택된 IThrowAlgorithm을 호출하고, 선택적으로 IThrowHistoryRequirement와 IThrowAlgorithmDiagnostics를 사용한다.
 - 다른 알고리즘을 실행하려면 Inspector의 Proposed Algorithm을 교체한다. 저장 결과 이름은 알고리즘별로 분리되지 않으므로 기존 Proposed를 별도로 보관/이동한 뒤 CSV Load로 재생성한다. 기존 파일은 자동 덮어쓰지 않는다.
 
+## main 통합 시 프레임워크 기준
+
+main의 2x2 제어 구조 대신 기존 `ThrowController → IThrowAlgorithm → ThrowBall`과 Grab Policy 구성을 유지한다. 관련 Ball/Input/History/Trial Manager 및 TestMode 연결도 검증된 로컬 버전으로 복구했다. C′ 원본 계산과 Evaluation은 그대로다. 팀원 A의 미병합 최신 Scene/입력 수정은 후속 병합 대상이다.
+
+`FrameworkIntegrationChecks.Run`은 두 Scene의 스크립트·알고리즘/Recorder 참조와 Ball/Floor/Cube 물리 일치를 저장 없이 검사한다. C′/Replay 검사 진입점에서도 먼저 실행한다. 사용자 작업을 보존하기 위해 복제 프로젝트에서 실행한다.
+
 ## 조작과 평가
 
 - 우클릭 드래그: 회전. 우클릭+WASD: 이동. Q/E: 하강·상승. Shift: 빠르게. Esc: 조작 해제.
