@@ -43,11 +43,13 @@ public static class ThrowEvaluationSceneBuilder
 
         var root = new GameObject("Throw Evaluation");
         var manager = root.AddComponent<ThrowEvaluationManager>();
+        manager.loadBaselineOnStart = false;
         manager.controllerLoader = root.AddComponent<CsvThrowLoader>();
         manager.ballLoader = root.AddComponent<BallCsvLoader>();
         manager.replayAdapter = root.AddComponent<ControllerReplayAdapter>();
         manager.history = root.AddComponent<ThrowMotionHistory>();
-        manager.proposedAlgorithm = root.AddComponent<TestBacktrackThrowAlgorithm>();
+        manager.proposedAlgorithm = root.AddComponent<ProposedCThrowAlgorithm>();
+        ((ProposedCThrowAlgorithm)manager.proposedAlgorithm).Configure(ball, manager.history);
         manager.visualizer = root.AddComponent<BallTrajectoryVisualizer>();
         manager.ball = ball;
         manager.ballRecorder = recorder;
@@ -101,18 +103,22 @@ public static class ThrowEvaluationSceneBuilder
         history.End();
         history.BeginReplay();
         Require(history.Count == 0, "Replay reset failed");
-        var algorithm = (IThrowAlgorithm)manager.proposedAlgorithm;
+        var backtrackCheck = new GameObject("Backtrack contract check");
+        var algorithm = (IThrowAlgorithm)backtrackCheck.AddComponent<TestBacktrackThrowAlgorithm>();
         algorithm.BeginThrow();
         history.AppendReplaySample(new ThrowMotionSample { time = 2, grip = 1, trigger = 1, ballPosition = Vector3.up, ballRotation = Quaternion.identity, handVelocity = Vector3.forward });
         Require(!algorithm.TryDecide(history, out _), "Algorithm released before input condition");
         history.AppendReplaySample(new ThrowMotionSample { time = 2.05, grip = 0, trigger = 0, ballPosition = Vector3.right, ballRotation = Quaternion.identity, handVelocity = Vector3.left });
         Require(algorithm.TryDecide(history, out var backtrack) && backtrack.executionType == ThrowExecutionType.OverrideState && backtrack.state.position == Vector3.up && backtrack.state.velocity == Vector3.forward, "Existing algorithm did not consume causal history/backtrack state");
         algorithm.EndThrow();
+        UnityEngine.Object.DestroyImmediate(backtrackCheck);
         history.End();
-        rejected = false;
-        try { manager.replayAdapter.Validate(controller.Samples, controller.Samples[0].time); }
-        catch (InvalidOperationException) { rejected = true; }
-        Require(rejected, "Unknown held pose must prevent simulation");
+        manager.replayAdapter.BeginAlgorithmReplay(history, 0);
+        var supplied = new ProposedReplayResult();
+        Require(!manager.replayAdapter.FeedAlgorithmReplay(controller.Samples[0], null, history, supplied)
+            && history.Count == 0, "Unheld legacy input must not be repaired");
+        manager.replayAdapter.EndAlgorithmReplay();
+        history.End();
 
         // Known synthetic state is a contract check only, never a trial result.
         var temporary = new GameObject("Launch Contract Check");
@@ -121,7 +127,7 @@ public static class ThrowEvaluationSceneBuilder
         // Awake is not called by AddComponent in Edit Mode.
         typeof(ThrowBall).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(testBall, null);
         typeof(BallTelemetryRecorder).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(testRecorder, null);
-        testRecorder.BeginReplayTrial("contract_check", Path.GetFullPath("Temp/EvaluationContractChecks"));
+        testRecorder.BeginReplayTrial("contract_check", Path.GetFullPath(Path.Combine("Temp/EvaluationContractChecks", Guid.NewGuid().ToString("N"))));
         testRecorder.SetReplayClock(10, 0, 0);
         var state = new ThrowState(new Vector3(1, 2, 3), Quaternion.identity, new Vector3(2, 3, 4), Vector3.one);
         testBall.ExecuteReplayThrow(ThrowDecision.Override(state));
@@ -134,7 +140,7 @@ public static class ThrowEvaluationSceneBuilder
         var exported = manager.ballLoader.Load(testRecorder.LastSavedPath);
         Require(exported.Samples.Count == 1 && exported.Segments.Count == 1 && exported.Samples[0].position == state.position, "Export round trip failed");
         UnityEngine.Object.DestroyImmediate(temporary);
-        Debug.Log("[Evaluation Checks] PASS: schemas, two flight segments, future exclusion, timestamp rejection, history reset, missing-pose guard, atomic launch telemetry, Proposed filename and CSV round trip. Synthetic fixture exported only under Temp/EvaluationContractChecks, never as a research trial.");
+        Debug.Log("[Evaluation Checks] PASS: schemas, two flight segments, future exclusion, timestamp rejection, history reset, Controller-only initial selection guard, atomic launch telemetry, Proposed filename and CSV round trip. Synthetic fixture exported only under Temp/EvaluationContractChecks, never as a research trial.");
     }
 
     private static void Require(bool condition, string message)

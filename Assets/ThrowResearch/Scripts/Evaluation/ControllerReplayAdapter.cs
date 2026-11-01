@@ -1,60 +1,71 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
 public enum ReplayVelocitySource { CalculatedWorld, RuntimeAsRecorded }
-public enum ReplayHeldPoseSource { SynchronizedPoseCsv, VerifiedRigidAttach }
 
+// Current Capture attach relation: held Ball root and controller world pose are
+// identical. Baseline outcomes are never an input to algorithm replay.
 public class ControllerReplayAdapter : MonoBehaviour
 {
     public ReplayVelocitySource velocitySource = ReplayVelocitySource.CalculatedWorld;
-    public ReplayHeldPoseSource heldPoseSource = ReplayHeldPoseSource.SynchronizedPoseCsv;
-    [Tooltip("Separate synchronized held-pose log: time,px,py,pz,rx,ry,rz,rw. No resampling or future interpolation.")]
-    public string heldPoseCsvPath;
-    [Tooltip("Enable only after independently verifying a rigid controller-to-ball relation over the replay interval, including attach ease-in. Not established for the supplied trial.")]
-    public bool rigidAttachVerified;
-    public Vector3 controllerToBallPosition;
-    public Quaternion controllerToBallRotation = Quaternion.identity;
-    private readonly Dictionary<double, Pose> poses = new();
+    private bool active, episodeStarted;
+    private double previousTime;
 
-    public void Validate(IReadOnlyList<ThrowSample> samples, double startTime)
+    public void BeginAlgorithmReplay(ThrowMotionHistory history, float requiredSeconds)
     {
-        poses.Clear();
-        if (heldPoseSource == ReplayHeldPoseSource.VerifiedRigidAttach)
-        {
-            if (!rigidAttachVerified) throw new InvalidOperationException("잡고 있는 공의 위치·회전 관계가 검증되지 않았습니다. 동기화된 공 기록 또는 검증된 Controller와 공의 관계가 필요합니다.");
-            float n = controllerToBallRotation.x*controllerToBallRotation.x + controllerToBallRotation.y*controllerToBallRotation.y + controllerToBallRotation.z*controllerToBallRotation.z + controllerToBallRotation.w*controllerToBallRotation.w;
-            if (Mathf.Abs(n - 1) > 0.001f) throw new InvalidOperationException("Controller와 공의 상대 회전은 유효한 단위 Quaternion이어야 합니다.");
-            return;
-        }
-        if (string.IsNullOrWhiteSpace(heldPoseCsvPath)) throw new InvalidOperationException("현재 Controller CSV만으로 잡고 있는 공의 정확한 위치·회전을 알 수 없습니다. 같은 시각에 기록된 공의 위치·회전 CSV를 지정해 주세요.");
-        foreach (var r in EvaluationCsv.Read(heldPoseCsvPath, "time,px,py,pz,rx,ry,rz,rw".Split(',')))
-            poses.Add(r["time"], new Pose(EvaluationCsv.Vector(r, "px", "py", "pz"), EvaluationCsv.Rotation(r, "rx", "ry", "rz", "rw")));
-        if (!poses.ContainsKey(startTime))
-            throw new InvalidDataException($"Controller의 {startTime:R}초에 대응하는 공의 위치·회전 기록이 없습니다. Baseline Ball CSV와 Controller CSV는 기록 시점이 다릅니다.");
+        if (history == null) throw new ArgumentNullException(nameof(history));
+        active = true;
+        episodeStarted = false;
+        previousTime = double.NegativeInfinity;
+        history.BeginReplay();
+        history.EnsureMinimumHistorySeconds(requiredSeconds);
     }
 
-    // Only the current row is passed here; no algorithm receives the input dataset.
-    public void Feed(ThrowSample row, ThrowBall ball, ThrowMotionHistory history)
+    public bool FeedAlgorithmReplay(ThrowSample row, ThrowBall ball, ThrowMotionHistory history, ProposedReplayResult result)
     {
-        if (heldPoseSource == ReplayHeldPoseSource.SynchronizedPoseCsv && !poses.ContainsKey(row.time))
-            throw new InvalidDataException($"{row.time:R}초의 공 위치·회전 기록이 없어 중단했습니다. 결과는 저장하지 않았습니다.");
-        Pose pose = heldPoseSource == ReplayHeldPoseSource.VerifiedRigidAttach
-            ? new Pose(row.worldPosition + row.worldRotation * controllerToBallPosition, row.worldRotation * controllerToBallRotation)
-            : poses[row.time];
-        ball.Rigidbody.position = pose.position;
-        ball.Rigidbody.rotation = pose.rotation;
-        ball.transform.SetPositionAndRotation(pose.position, pose.rotation);
-        Physics.SyncTransforms();
-        history.AppendReplaySample(new ThrowMotionSample
+        if (!active) throw new InvalidOperationException("Controller replay를 먼저 시작해 주세요.");
+        if (!double.IsFinite(row.time) || row.time <= previousTime)
+            throw new InvalidDataException("Controller replay 시각은 유한하고 엄격하게 증가해야 합니다.");
+        previousTime = row.time;
+        // Recorded selection establishes the initial grab only. After that,
+        // deliver every row (also xri_select=0) until the algorithm finishes.
+        if (!episodeStarted && !row.xriSelect)
         {
-            time = row.time, handPosition = row.worldPosition, handRotation = row.worldRotation,
+            result.initialSkippedRows++;
+            return false;
+        }
+        var sample = new ThrowMotionSample
+        {
+            time = row.time,
+            handPosition = row.worldPosition, handRotation = row.worldRotation,
             handVelocity = velocitySource == ReplayVelocitySource.CalculatedWorld ? row.calculatedVelocity : row.runtimeVelocity,
             handAngularVelocity = velocitySource == ReplayVelocitySource.CalculatedWorld ? row.calculatedAngularVelocity : row.runtimeAngularVelocity,
-            ballPosition = pose.position, ballRotation = pose.rotation,
+            ballPosition = row.worldPosition, ballRotation = row.worldRotation,
             headPosition = row.headWorldPosition, headRotation = row.headWorldRotation,
             grip = row.grip, trigger = row.trigger
-        });
+        };
+        if (!float.IsFinite(sample.ballPosition.x) || !float.IsFinite(sample.ballPosition.y)
+            || !float.IsFinite(sample.ballPosition.z) || !ValidRotation(sample.ballRotation))
+            throw new InvalidDataException($"time={row.time:R}: Controller 위치·회전이 유효하지 않습니다.");
+        if (ball != null)
+        {
+            ball.Rigidbody.position = sample.ballPosition;
+            ball.Rigidbody.rotation = sample.ballRotation;
+            ball.transform.SetPositionAndRotation(sample.ballPosition, sample.ballRotation);
+            Physics.SyncTransforms();
+        }
+        history.AppendReplaySample(sample);
+        episodeStarted = true;
+        result.suppliedRows++;
+        return true;
+    }
+
+    public void EndAlgorithmReplay() { active = episodeStarted = false; }
+
+    private static bool ValidRotation(Quaternion q)
+    {
+        float norm = q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w;
+        return float.IsFinite(norm) && Mathf.Abs(norm - 1f) <= 0.05f;
     }
 }

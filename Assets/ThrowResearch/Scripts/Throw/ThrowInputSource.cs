@@ -17,10 +17,7 @@ public class ThrowInputSource : MonoBehaviour
     public float TriggerValue { get; private set; }
 
 
-    private void Update() => RefreshValues();
-
-    // Allows release-event sampling even if XRI runs before our Update this frame.
-    public void RefreshValues()
+    private void Update()
     {
         GripValue =
             gripValueAction != null

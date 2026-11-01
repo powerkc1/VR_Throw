@@ -139,8 +139,8 @@ public class ThrowMotionHistory : MonoBehaviour
             Mathf.Max(historySeconds, minimumSeconds));
     }
 
-    // Preserve available samples from the XRI Grip SelectExit (or replay Grip
-    // crossing) until C finishes its post-release observation window.
+    // Once either button has crossed release threshold, preserve the currently
+    // available samples until the attempt finishes (including post-release frames).
     public void PinCurrentHistory()
     {
         if (samples.Count > 0 && double.IsNaN(pinnedFromTime))

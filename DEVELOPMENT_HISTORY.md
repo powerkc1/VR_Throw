@@ -1,0 +1,166 @@
+# VR Throw 개발 변경 이력
+
+정리일: 2026-11-01 · 대상: `feature/throw-data`의 Evaluation 작업.
+
+작업 보고서와 GPT 동기화 문서를 통합한 기록이다. 영문 중복 설명, 반복 로그, 모든 Attempt의 원시 수치, 철회한 임시 구현의 세부사항은 생략했다. 날짜는 기존 보고서·커밋·대화를 기준으로 하며 같은 날의 변경은 작업 순서대로 묶었다. 과거 상태를 현재 기능으로 해석하지 않는다.
+
+아키텍처 기준은 별도의 `VR_Throw_Architecture_Handoff.md`다. 이 문서는 그 기준을 대체하지 않는다.
+
+## 2026-10-09 — 단일 Evaluation Scene과 순차 Replay 기반 구성
+
+1. **무엇을 수정했는가:** `ThrowEvaluation.unity`에 Controller 입력 재생, Proposed 발사·저장, Baseline Ball CSV 표시를 연결했다. Manager·ReplayAdapter·Ball 로더·궤적 데이터·시각화 컴포넌트를 구성했다.
+2. **왜 수정했는가:** 알고리즘 실행과 결과 관찰을 한 Scene에서 연속 수행하기 위해서다.
+3. **이론이나 방법:** 기존 `IThrowAlgorithm → ThrowDecision/ThrowState → ThrowBall → Rigidbody`를 재사용한다. 현재 Controller 행만 Motion History에 공급하고, Baseline은 Capture Ball CSV를 그대로 읽는다. 비행은 Release→Regrab 또는 Release→Impact 단위로 구분한다.
+4. **조건·제한 사항:** XRI 투척을 재구현하지 않는다. Controller 위치를 공 위치로 대체하지 않으며 미래 샘플을 알고리즘에 전달하지 않는다. 초기 샘플은 Held pose 근거가 부족해 Proposed 실행이 제한됐다. 시험용 TestBacktrack 알고리즘 연결은 연구 알고리즘 구현과 구분했다.
+
+## 2026-10-09~12 — 카메라·재생 공·마커 관찰 방식 보완
+
+1. **무엇을 수정했는가:** 측면·대각선·임시 사용자 시점, 휠 줌, 바닥과 수평인 사용자 시점, 기록 위치를 따라 움직이는 재생 공을 보완했다. Release 구는 어둡게 표시하고 움직이는 공은 재생 중에만 보이게 했다.
+2. **왜 수정했는가:** 카메라 전환 미적용, 느린 줌, HMD 기울기에 따른 화면 기울어짐과 궤적 가독성 문제를 개선하기 위해서다.
+3. **이론이나 방법:** 사용자 시점은 첫 HMD 위치를 참고한 고정 관찰 시점이며 좌우 기울기를 제거했다. 재생은 저장된 세계 좌표를 따르고 물리를 다시 계산하지 않는다. 당시 완료 비행만 선으로 표시하고 Impact는 반 구로 표시했다.
+4. **조건·제한 사항:** 실제 HMD 시점 재생은 아니다. 당시 고정 시점 버튼과 반 구 마커는 이후 자유 카메라와 평면 마커로 대체됐다. Controller–Ball 개발용 추정 attach 작업은 사용자 요청으로 취소했으므로 현재 기능으로 간주하지 않는다.
+
+## 2026-10-19 — 원격 main 병합과 파일 경로 확인
+
+1. **무엇을 수정했는가:** 원격 main의 팀원 제공 Algorithm C 소스를 현재 작업공간에 병합했다. 이 단계에서는 TestMode와 Evaluation의 알고리즘 연결을 바꾸지 않았다.
+2. **왜 수정했는가:** 팀원 작업과 로컬 Evaluation 작업을 통합하고 실제 저장·입력 위치를 구분하기 위해서다.
+3. **이론이나 방법:** Capture 자동 저장과 저장소의 `Assets/ThrowResearch/ThrowData/Test/` 샘플을 구분했다. 별도의 개발용 Proposed 파일도 연구 결과와 구분했다.
+4. **조건·제한 사항:** Assets의 샘플 파일을 누가 어떤 복사 절차로 옮겼는지는 Git만으로 확정하지 못했다. 알고리즘 파일 병합만으로 Replay 실행·Held pose 복원이 완성된 것은 아니었다.
+
+## 2026-10-24 — 작업 1: Attempt 입력 검증과 시간 대응
+
+1. **무엇을 수정했는가:** Attempt 폴더의 Controller/Ball CSV와 `trial_metadata.json`을 읽고 ID·형식·상태를 검증했다. 기존 개별 CSV 입력도 유지했다.
+2. **왜 수정했는가:** Inspector의 고정 샘플 경로와 실제 실험 Attempt 입력을 구분하고, 서로 다른 기록 주기를 가진 두 CSV를 안전하게 연결하기 위해서다.
+3. **이론이나 방법:** Controller 시간 이하의 가장 최근 Held Ball pose만 대응시킨다. 최대 지연은 0.04초이며 보간·외삽·미래 pose 사용은 하지 않는다. 초기 pose 없음·상태 불일치·지연 초과를 따로 보고한다.
+4. **조건·제한 사항:** Controller와 Ball의 `time`은 같은 실행의 초 단위이며, 단위가 다른 것이 아니라 샘플 시각과 주기가 다르다. `frame` 번호로 맞추지 않는다. 40ms는 기술적 제한이지 연구적으로 검증된 정확도 기준이 아니다. 실제 10개 입력의 원본 해시 보존과 Play Mode 검사를 통과했다.
+
+## 2026-10-24~25 — 작업 2: Algorithm C 실행과 Proposed CSV 생성
+
+1. **무엇을 수정했는가:** Evaluation의 알고리즘을 Algorithm C에 연결하고, Release 경계 행 공급·Cancel·필요 History 길이·물리 발사·결과 저장을 완성했다. 실제 10개 Attempt 모두 발사와 CSV 생성에 성공했다.
+2. **왜 수정했는가:** 기본 투척의 `xri_select=0` 경계에서도 알고리즘이 Grip/Trigger로 독립 판단할 수 있어야 했기 때문이다.
+3. **이론이나 방법:** 두 버튼이 모두 0.2 이하인 첫 행을 History에 넣은 뒤 판단한다. 놓기 시작~완료 사이 65%의 중심과 유효 운동의 최고 속력 중심 주변을 가중해, Controller 위치 차분 속도 벡터를 평균한다. 발사 pose는 최근 과거 Held pose, 각속도는 0이다. Evaluation의 추가 관찰 프레임은 0이며 History 보존 길이는 최소 약 0.45초로 확보한다.
+4. **조건·제한 사항:** 소스의 Live 기본 추가 관찰 프레임 3은 변경하지 않았다. 알고리즘 설정값은 검증된 인체 운동 상수가 아니다. Held pose가 없거나 오래되면 실행을 중단하고 계산 실패는 Cancel로 처리한다. 기존 결과는 덮어쓰지 않는다. 당시 8개는 실제 Impact, 004·008은 10초 종료까지 실제 Impact가 없었다.
+
+## 2026-10-25 — 004·008 바닥 충돌 미검출 원인 확인
+
+1. **무엇을 수정했는가:** 독립 충돌 관찰과 구 이동 경로 검사를 추가해 원인을 진단하고, 미완료 Proposed도 점선으로 관찰할 수 있게 했다.
+2. **왜 수정했는가:** 두 결과가 저장됐지만 Impact가 없어 완료 궤적 표시에서 빠졌기 때문이다.
+3. **이론이나 방법:** 실제 Scene 재실행에서 두 공이 Floor 범위 안의 두께 없는 Plane을 통과했고, 독립 충돌 콜백도 없음을 확인했다. 같은 구간의 SphereCast는 바닥을 검출했다. Recorder가 받은 이벤트를 누락한 경우와 구분했다.
+4. **조건·제한 사항:** 당시 Discrete 충돌 검출, 약 0.02초 물리 간격, 중력·Collider를 바꾸지 않았다. PhysX 내부 원인까지 확정한 것은 아니다. 두께 있는 바닥은 팀원 A와 합의한 뒤 TestMode와 Evaluation에 동일 반영할 후속 작업으로 남았다. 이후 추정 Impact는 별도 항목에 기록한다.
+
+## 2026-10-25 — Game View 입력 UI와 자유 카메라
+
+1. **무엇을 수정했는가:** Game View에서 경로 입력→로딩→필요 시 알고리즘 실행·저장까지 연결했다. 잠시 표시됐다 사라지는 알림, Reference 스위치, 경로 지우기 X, 범례를 추가했다. 고정 시점 버튼은 제거하고 자유 카메라를 적용했다.
+2. **왜 수정했는가:** Inspector 의존을 줄이고 시뮬레이션 공간을 가리지 않으면서 데이터를 조작·관찰하기 위해서다.
+3. **이론이나 방법:** 우클릭 드래그로 회전하고 우클릭+WASD로 이동한다. Q/E는 하강·상승, Shift는 빠른 이동, Esc는 조작 해제다. 입력 중 카메라 조작을 막고 데이터 변경 후에도 수동 시점을 유지한다. 계산 중에는 중복 실행을 차단한다.
+4. **조건·제한 사항:** 기존 Proposed가 있으면 재계산하지 않고 읽는다. 손상 결과도 자동 덮어쓰지 않는다. 알림은 번호 없이 색으로 구분한다. 실제 기기 입력 감각과 화면 픽셀 검증은 자동 검사와 구분한다.
+
+## 2026-10-25 — Impact 평면 원형 테두리와 X 표시
+
+1. **무엇을 수정했는가:** Impact 반 구를 공 지름에 맞는 평면 원형 테두리+X로 교체했다. 최종 원과 X는 궤적의 초록색·주황색·보라색을 사용하고 Release 구만 어두운 색을 유지했다.
+2. **왜 수정했는가:** 착지점을 입체 공과 혼동하지 않고 명확하게 보기 위해서다.
+3. **이론이나 방법:** 표시 전용 Mesh를 바닥 평면에 두고 겹침 방지를 위해 약간 띄운다. 실제 접촉 좌표와 공의 물리 크기는 바꾸지 않는다.
+4. **조건·제한 사항:** 마커에는 물리 충돌체를 추가하지 않는다. 표시를 위한 평면 투영과 평가에 쓰는 접촉 좌표를 구분한다.
+
+## 2026-10-25 — 작업 3-A: Reference CSV 로딩과 정적 표시
+
+1. **무엇을 수정했는가:** Reference CSV 경로 입력·검증·해시 대응·보라색 세 번째 궤적을 연결했다. Reference는 Replay와 독립적으로 ON/OFF만 표시를 바꾸도록 했다.
+3. **이론이나 방법:** 기존 Ball 23열 계약, Held 없음, 첫 Release부터 마지막 Impact까지 단일 비행을 확인한다. 실제 파일 SHA-256을 Attempt metadata와 비교한다. 경로 변경·X·오류는 이전 Reference를 무효화한다.
+4. **조건·제한 사항:** Reference는 가능한 overhand 초기 상태로 발사해 만든 목표 궤적이며, 임의 참가자 투척 기록으로 단정하지 않는다. 파일은 접근 가능한 임의 위치에 둘 수 있다. metadata에 있는 다른 PC의 경로는 사용하지 않는다. 해시 일치는 동일 파일의 근거이며 좌표계 동일성의 증명은 아니다.
+
+## 2026-10-25 — 작업 3-B: 개별 궤적 오차와 착지 오차
+
+1. **무엇을 수정했는가:** Reference 대비 Baseline/Proposed의 궤적 RMSE, 착지 오차, 비행 시간·비교 구간을 계산했다. Reference나 Attempt 변경 시 점수를 갱신·무효화하도록 했다.
+3. **이론이나 방법:** 각 Release를 경과시간 0으로 맞추고 완료된 세 비행의 가장 짧은 공통 시간까지 0.020초 간격으로 위치를 선형 보간한다. 궤적 오차는 `sqrt(Σ(dx²+dy²+dz²)/K)`, 착지 오차는 `sqrt(dx²+dz²)`다. 위치는 공 중심, 착지는 접촉점을 사용하며 단위는 m다.
+4. **조건·제한 사항:** 최소 3표본, 외삽 없음, 격자에 맞지 않는 마지막 잔여 시간 제외. Release→Regrab은 제외하고 여러 완료 비행을 임의 선택하지 않는다. 세계 좌표를 직접 비교하며 발사 위치 차이도 포함한다. 상대 위치 정렬·시간 길이 정규화·목표 보정은 없다. 당시 미완료 004·008은 제외됐으나 이후 추정 Impact 적용으로 변경됐다.
+
+## 2026-10-25~26 — 오른쪽 평가 패널과 상세 접기
+
+1. **무엇을 수정했는가:** 평가를 오른쪽 범례 아래 반투명 패널로 옮기고 폭을 줄였다. 핵심 세 지표와 펼쳐 보는 평가 상세를 분리했다.
+2. **왜 수정했는가:** 긴 평가 설명이 시뮬레이션과 궤적을 가리는 문제를 줄이기 위해서다.
+3. **이론이나 방법:** 표에는 결과를, 상세에는 비교 구간·표본 수·비행 시간·제외 사유·좌표계 제한을 표시한다. 두 조건의 유효 Attempt 집합이 같고 표시값이 다를 때 작은 값만 강조한다.
+4. **조건·제한 사항:** N/A·표시값 동률·서로 다른 유효 집합에는 우열 강조를 하지 않는다. 강조는 수치 비교이며 통계적 유의성 판단이 아니다. 상세 열기·닫기는 계산이나 Replay를 재실행하지 않는다.
+
+## 2026-10-26 — 묶음 입력·Attempt 선택·전체 궤적과 Replay
+
+1. **무엇을 수정했는가:** 단일 Attempt 외에 상위 묶음 폴더 입력을 지원하고, 전체 궤적 보기·Attempt 드롭다운·전체 Replay를 추가했다. UI는 Reference→CSV Load→Show All Trajectories→Replay 순서다.
+2. **왜 수정했는가:** 같은 목표에 대한 여러 투척을 한 단위로 준비하고 관찰·평가하기 위해서다.
+3. **이론이나 방법:** 바로 아래 Attempt 폴더를 순서대로 처리한다. 묶음 결과는 `<묶음명>_Proposed CSV`에 준비하며 유효한 기존 결과는 재사용한다. 전체 Replay는 각 비행 Release를 0초에 맞춰 기록 위치만 표시하고 Reference는 정적으로 유지한다.
+4. **조건·제한 사항:** ZIP·재귀 탐색은 지원하지 않는다. 현재 Controller/Ball/metadata가 필요하며 잘못된 항목을 보고한 뒤 다음 항목을 계속 처리한다. 단일 입력 저장 경로는 `ProposedTelemetry`다. 여러 물리 시뮬레이션을 병렬 실행하지 않으며 Replay 중 알고리즘·Recorder를 다시 실행하지 않는다.
+
+## 2026-10-26 — 묶음 Precision과 범례 강조
+
+1. **무엇을 수정했는가:** Baseline/Proposed 묶음별 착지 산포를 계산했다. 전체 보기에서 범례에 마우스를 올리면 다른 종류의 궤적·마커·재생 공과 범례가 서서히 투명해지게 했다. 시도했던 선 굵기·테두리·전용 셰이더 변경은 취소했다.
+2. **왜 수정했는가:** 반복 결과의 모임 정도를 확인하고 여러 선이 겹쳐도 종류별로 구분하기 위해서다.
+3. **이론이나 방법:** 각 조건의 평균 착지점 `(평균 x, 평균 z)`에 대해 `sqrt(Σ[(x−평균 x)²+(z−평균 z)²]/N)`을 계산한다. 범례 강조는 약 0.3초 전환으로 비선택 종류의 불투명도를 10%까지 낮추고 벗어나면 복원한다.
+4. **조건·제한 사항:** Precision 분모는 N이고 최소 2개가 필요하다. Reference까지의 거리와 다른 지표이며 개별 선택에서도 현재 묶음의 통계다. 동일 Reference 해시만으로 반복 실험 조건이 통제됐다고 증명하지 않는다. 선 스타일은 기존 설정을 유지하며 강조는 데이터·평가·물리에 영향을 주지 않는다.
+
+## 2026-10-26 — 전체 보기 평균 오차
+
+1. **무엇을 수정했는가:** 전체 보기의 궤적 오차와 착지 오차를 유효 Attempt별 점수의 산술평균으로 표시했다.
+3. **이론이나 방법:** `평균 RMSE=Σ(각 Attempt RMSE)/유효 개수`, `평균 착지 오차=Σ(각 Attempt 착지 오차)/유효 개수`다. 각 투척에 같은 가중치를 부여하며 모든 위치 표본을 합친 RMSE가 아니다.
+4. **조건·제한 사항:** N/A는 0으로 대체하지 않고 제외한다. 유효 개수·제외·비교 구간은 상세에 둔다. Attempt별 구간 길이는 다를 수 있다. 개별 선택은 개별 점수이며 Precision은 다시 평균하지 않는다.
+
+## 2026-10-26~27 — 영어 지표명과 004·008 추정 Impact
+
+1. **무엇을 수정했는가:** 지표명을 `Mean Trajectory RMSE`, `Mean Impact Error`, `Precision (RMS Radius)`로 바꾸고 개별 보기에서는 앞의 두 지표에서 Mean만 제거했다. 004·008의 바닥 접촉을 추정해 일반 실선·Impact 마커·Replay·세 평가와 평균에 포함했다.
+2. **왜 수정했는가:** 바닥 통과로 누락된 두 결과도 평가하려는 사용자 결정에 따른 변경이다. 최초에는 추정 적용을 보류했으나 후속 요청으로 적용했다.
+3. **이론이나 방법:** 실제 구 반지름·중심 오프셋·평면 Floor를 사용한다. 법선 n, 평면 위 점 o, 구 중심 c, 반지름 r에 대해 `d=dot(n,c−o)−r`로 두고, 첫 하강 접촉 구간의 `u=d_a/(d_a−d_b)`로 시각·위치를 보간한다. 유한 Collider 위인지 확인하고 접촉 이후의 지하 기록은 평가용 비행에서 제외한다.
+4. **조건·제한 사항:** 원본 CSV는 수정하지 않고 메모리 결과만 보완한다. 실제 Recorder 충돌 여부는 보존한다. 기존 실제 Impact가 있으면 우선 사용하며 Regrab·범위 밖·접촉 구간 없음·비평면 바닥을 임의 보완하지 않는다. 추정 경고는 평가 상세에만 두고 별도 색·토글·분리 점수는 없다. 실제 충돌 대비 추정 정확도와 최소 오차는 보장하지 않는다.
+
+## 2026-10-27 — 평가 하단 안내 제거
+
+1. **무엇을 수정했는가:** 평가 패널의 ‘오차·분산은 작을수록 좋음’ 문구만 제거했다.
+3. **이론이나 방법:** 해당 문구의 출력 호출과 전용 글자 스타일만 제거했다.
+4. **조건·제한 사항:** 계산·지표·기존 배치는 변경하지 않았다.
+
+## 2026-11-01 — 개발 문서 통합
+
+1. **무엇을 수정했는가:** 분산된 작업 보고서·GPT 동기화 문서 13개를 이 문서로 통합하고 이전 파일을 제거했다. Evaluation README는 현재 사용 안내만 남겼다. 기존 보고서를 다시 만드는 자동 검사 출력은 Logs로 옮겼다.
+2. **왜 수정했는가:** 과거 상태와 최신 갱신이 중복되어 현재 기능을 잘못 해석할 가능성이 있었기 때문이다.
+3. **이론이나 방법:** 변경·이유·방법·제한의 짧은 템플릿으로 시간순 정리했다. 별도 이유가 없는 항목은 이유를 생략했다. 아키텍처 기준과 사용 안내는 변경 이력과 역할을 구분했다.
+4. **조건·제한 사항:** 영문 설명의 중복본과 상세 로그는 재수록하지 않았다. 삭제한 추적 문서는 이전 Git 커밋에서 확인할 수 있다. 문서 통합 때문에 알고리즘·Scene·CSV 계약을 바꾸지 않는다. 이번 정리 후 Runtime/Editor 컴파일과 링크·삭제 문서 참조를 다시 점검했으며, 기존 Play Mode 검사를 새로 실행한 것은 아니다.
+
+## 2026-11-02 — Controller CSV만으로 Proposed 실행
+
+- Proposed의 Held Ball 위치·회전을 Controller world pose로 재현하도록 변경했다. Adapter의 과거 Ball Pose 조회, 두 CSV의 Held 상태 대조, 40ms 제한과 관련 Inspector 설정·통계·알림·로그를 제거했다. 결과 Playback은 History를 다시 공급하지 않고 저장된 궤적만 재생한다.
+- 현재 Live에서 확인된 identity attach 관계를 재현해 Baseline이 먼저 놓은 뒤에도 알고리즘에 Controller 샘플을 계속 공급한다. 최초 `xri_select=1`에서 시작하고 이후 0인 행도 순서대로 전달한다. 기록값이나 미래 데이터를 보정·참조하지 않는다.
+- Baseline Ball CSV는 표시·비교용 선택 입력이다. 없거나 형식이 잘못돼도 Controller→기존 알고리즘→기존 Rigidbody→Proposed CSV 생성은 가능하다. 기존 C, IThrowAlgorithm/ThrowDecision/ThrowState, TestMode/Live 코드, 물리 설정과 CSV header는 유지했다. C′는 적용하지 않았다.
+- Runtime/Editor 컴파일 및 복제 Unity Play Mode에서 기존 10개와 추가 2개 입력을 검사했다. Ball CSV의 유무에 따른 발사 상태·전체 물리 궤적 동일, 잘못된 Baseline 격리, 다른 기존 알고리즘 교체, Cancel 시 미저장, 개별·전체 재생/카메라/Reference/Hover와 원본 해시 보존을 확인했다. 기존 정상 경로의 Proposed는 발견되지 않았고 신규 12개를 정상 경로에 복사했다. 기존 바닥 문제와 추정 Impact 처리는 유지했다. 재생성 12개 중 실제 Impact 미기록은 3개다. Unity 시작 시 기존 SearchDatabase 인덱싱 예외가 별도로 기록됐지만 기능 검사 종료 코드는 0이었다. 실제 기기·사용자 조작·화면 픽셀·Player 빌드는 검증하지 않았다.
+
+## 2026-11-02 — 최종 Algorithm C(C′) 연결과 공통 알고리즘 실행부 정리
+
+- main `e927494`의 릴리즈·속도 모델을 원본대로 도입하고 기존 `ProposedCThrowAlgorithm`의 내부를 C′ 연결 구현으로 교체했다. 파일명/GUID를 유지해 참조를 보존하며 구버전 C의 두 버튼·고정 대기 실행 코드는 제거했다. C와 C′를 별도 알고리즘 선택지로 남기지 않았다.
+- 두 모델을 기존 IThrowAlgorithm에 연결해 분리 결정과 ThrowState를 반환한다. 공통 평가 매니저의 C 클래스 확인·추가 프레임 제한·임계값 진단을 제거했고, 취소 사유는 선택적인 공통 IThrowAlgorithmDiagnostics로 받는다. Controller-only History, 기존 ThrowBall/Telemetry/CSV 계약을 유지했다.
+- Runtime/Editor 컴파일과 복제 Unity Play Mode에서 검증했다. 실제 12개 입력의 C′ 모델 직접 실행과 인터페이스 실행 결과가 일치했고, Ball CSV 유무/잘못된 Baseline 격리, Trigger 독립성, 합성 Live 초기 History/Replay 대응, 다른 알고리즘 교체, Cancel 시 미저장, 개별·전체 보기/재생/카메라/Reference/Hover를 확인했다. 기존 10개와 추가 60개 묶음 모두 성공해 C′ CSV 70개를 반영하고 이전 C CSV 70개는 ProposedArchive에 해시 검증 후 보관했다.
+- 원본 Controller/Ball, TestMode/ThrowController/ThrowBall/Recorder 및 물리 설정은 유지했다. 실제 Floor Impact 미기록과 기존 평가용 추정 처리는 그대로다. 실제 XR 입력·운동값 공급과 Live 분리 타이밍, 최종 화면 픽셀/Player 빌드는 미검증이다. Unity 시작 시 별도의 기존 SearchDatabase 예외가 기록됐지만 기능 검사 종료 코드는 0이었다. 알고리즘/설정을 바꾸면 기존 저장 결과를 보관한 뒤 재생성해야 하며 알고리즘별 저장 폴더 분리는 이번 범위에 포함하지 않았다.
+
+## 2026-11-02 — main 통합 충돌 해결 및 기존 프레임워크 복구
+
+- 별도 통합 브랜치에서 main `e927494`를 병합하고 `ProposedCThrowAlgorithm.cs` 충돌은 검증된 `1e38ce9` 구현으로 해결했다. main에서 자동 반영된 ThrowController/ThrowBall/ThrowInputSource/ThrowMotionHistory/ThrowTrialManager와 TestMode 연결도 기존 검증 구성으로 명시적으로 복구했다. 새 2x2 제어 구조의 전용 Editor·선택 유지 Reader·XRI 모델 및 meta는 제거했다.
+- 충돌 파일만 선택하면 main의 새 프레임워크가 남기 때문에 전체 병합 결과를 맞췄다. C′ 원본 계산, 공통 IThrowAlgorithm과 Controller-only Evaluation은 유지했다. 팀원 A의 미병합 최신 작업을 새로 반영하거나 Threshold를 변경한 작업은 아니다.
+- 통합 후 Runtime/Editor 컴파일과 복제 Unity Play Mode를 검사했다. 두 Scene의 기존 알고리즘 슬롯·Grab Policy·Recorder·C′ 참조 및 누락 스크립트 없음, Ball/Floor/Cube 물리 일치를 확인했다. 실제 12개 상세 대조와 10+60개 묶음 실행, 기존 UI/재생/평가 검사를 통과했다. 원본 입력과 정상 경로의 Proposed 70개 해시를 보존했다.
+- 원래 PR 브랜치에 통합 결과를 반영하되 main 자체를 병합하는 단계는 별도다. TestMode는 로컬 검증 버전으로 복구했으며 팀원 A의 최종 최신화는 후속 병합으로 관리한다. 실제 XR 기기·화면 픽셀 검증은 포함하지 않았다. 시작 시 기존 Unity SearchDatabase 예외가 별도로 기록됐지만 기능 검사 종료 코드는 0이었다.
+
+## 현재 적용 상태와 검증 한계
+
+- **현재 알고리즘:** 기본 Proposed는 main의 원본 두 모델을 공통 계약에 연결한 최종 C(C′)다. 평가 실행부에 구버전 C 전용 판정은 없다.
+- **프레임워크:** Offline은 동일 입력의 서로 다른 처리 결과를 비교하는 개발·튜닝 환경이다. Live는 참가자가 두 조건을 실제 경험하며 수행하는 별도 사용자 평가다. Offline 결과만으로 Live 효과를 결론내리지 않는다.
+- **기록 계약:** Controller 42열, Ball 23열을 유지한다. 실제 Ball 상태 이름은 `is_held`, `release_event`, `impact_event`다. 기존 샘플의 `xri_select`가 모두 0인 문제를 가짜 값으로 보정하지 않았다.
+- **파일 위치:** Capture 입력 묶음은 `Application.persistentDataPath/ThrowTelemetry`, 묶음 Proposed는 `<묶음명>_Proposed CSV`, 단일 Proposed는 `ProposedTelemetry`다. 현재 PC의 기본 루트는 `C:/Users/mompu/AppData/LocalLow/DefaultCompany/VR_Throw`다. 저장소의 Assets 샘플은 자동 Capture 출력과 별개다.
+- **환경:** Evaluation은 TestMode의 Ball·Cube·Plane·Light를 생성 시 복사한 별도 Scene이다. TestMode 변경이 자동 반영되지 않는다. Scene Builder는 전체 Evaluation Scene을 다시 생성하므로 환경만 안전하게 갱신하는 도구로 취급하지 않는다. 두꺼운 바닥은 두 Scene에 같은 조건으로 반영할 후속 작업이다.
+- **이전 Ball Pose 공급 방식의 10개 묶음 수치(재생성 전):** 추정 포함 평균 RMSE는 Baseline 0.916136m / Proposed 1.034421m, 평균 착지 오차는 1.366497m / 2.118229m, Precision은 1.224901m / 0.926426m다. 모두 유효 개수 10개이며 알고리즘 우수성을 입증한 결론은 아니다.
+- **확인한 검증:** Runtime/Editor 컴파일, 복제 Unity 6000.3.24f1 Scene/Play Mode, 실제 10개 입력·결과, 합성 계산·실패 조건, 원본 해시 보존, 기존 파일 비덮어쓰기, 전체/개별 재생·Reference·Hover·카메라 연결을 검사했다. 독립 계산과 최신 평균·Precision은 0.00001m 이내로 일치했다.
+- **남은 한계:** 현재 확인한 identity attach 설정 이외의 Held pose 재현, 실행 간 월드 원점·방향 동일성, 통제된 반복 실험 조건, 추정점의 실제 충돌 대비 오차, 두꺼운 바닥 효과는 검증 완료가 아니다. 실제 사용자 입력 감각·최종 화면 픽셀·성능·XR 기기·Player 빌드도 별도 확인이 필요하다. 기존 Unity SearchDatabase 예외와 의도한 잘못된 입력 검사 로그를 기능 검사 결과와 구분한다.
+
+## 핵심 코드 찾기
+
+- 순차 실행·결정 적용·저장 조율: `Assets/ThrowResearch/Scripts/Evaluation/ThrowEvaluationManager.cs`
+- Controller와 identity attach Held pose 공급: `Assets/ThrowResearch/Scripts/Evaluation/ControllerReplayAdapter.cs`
+- Algorithm C 판단과 보조 계산: `Assets/ThrowResearch/Scripts/Throw/ProposedCThrowAlgorithm.cs`, `CThrowReleaseDetector.cs`, `CThrowMotionDetector.cs`, `CThrowVelocityEstimator.cs`
+- Rigidbody 적용: `Assets/ThrowResearch/Scripts/Throw/ThrowBall.cs`
+- 궤적·착지 오차와 평균: `Assets/ThrowResearch/Scripts/Evaluation/TrajectoryEvaluation.cs`
+- 묶음 Precision: `Assets/ThrowResearch/Scripts/Evaluation/GroupPrecisionEvaluation.cs`
+- 추정 Impact: `Assets/ThrowResearch/Scripts/Evaluation/BallTrajectoryData.cs`의 `EvaluationFloorImpact`
+- UI·카메라·표시: `EvaluationGameView.cs`, `EvaluationFreeCamera.cs`, `BallTrajectoryVisualizer.cs`
+- 묶음 처리: `EvaluationAttemptGroup.cs`

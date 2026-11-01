@@ -22,10 +22,11 @@ public class ThrowBall : MonoBehaviour
         rb;
 
     public XRGrabInteractable GrabInteractable =>
-        grabInteractable != null ? grabInteractable : (grabInteractable = GetComponent<XRGrabInteractable>());
+        grabInteractable;
 
     public bool IsHeld =>
-        GrabInteractable != null && GrabInteractable.isSelected;
+        grabInteractable != null &&
+        grabInteractable.isSelected;
 
 
     private void Awake()
@@ -39,74 +40,6 @@ public class ThrowBall : MonoBehaviour
         initialRestRotation = transform.rotation;
     }
 
-
-    /// <summary>
-    /// XRI has already deselected the ball using Grip. Never manually detach
-    /// or run native XRI throw a second time. Proposed C may only override the
-    /// released Rigidbody state (or cancel its result) after XRI detaches.
-    /// </summary>
-    public void BeginPendingProposedRelease()
-    {
-        StartCoroutine(HoldAfterXriDetach());
-    }
-
-    // Preserve the original C post-release observation window without letting
-    // gravity move the ball before C computes its launch velocity. XRI has
-    // already removed the selection at this point.
-    private IEnumerator HoldAfterXriDetach()
-    {
-        yield return new WaitForEndOfFrame();
-        if (IsHeld) yield break;
-        rb.linearVelocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
-        rb.isKinematic = true;
-    }
-
-
-    /// <summary>
-    /// R1+V0: retain EXACT native XRI linear/angular velocity but move the
-    /// final detached pose to the release model's predicted center.
-    /// This is positional compensation, NOT a custom XRI velocity estimator.
-    /// </summary>
-    public void ApplyNativeReleasePoseAfterDetach(Vector3 position, Quaternion rotation)
-    {
-        StartCoroutine(ApplyNativePoseAfterDetach(position, rotation));
-    }
-
-    private IEnumerator ApplyNativePoseAfterDetach(Vector3 position, Quaternion rotation)
-    {
-        yield return new WaitForEndOfFrame();
-        if (IsHeld || !Finite(position)) yield break;
-        float n = rotation.x * rotation.x + rotation.y * rotation.y +
-                  rotation.z * rotation.z + rotation.w * rotation.w;
-        if (float.IsNaN(n) || Mathf.Abs(n - 1f) > 0.05f) yield break;
-        // XRI Detach owns the velocity; we do not modify either velocity.
-        rb.position = position;
-        rb.rotation = rotation;
-        transform.SetPositionAndRotation(position, rotation);
-        Physics.SyncTransforms();
-    }
-
-    public void ApplyAfterXriRelease(ThrowDecision decision)
-    {
-        if (IsHeld)
-        {
-            Debug.LogWarning("[ThrowBall] Refusing late C state while ball is selected.", this);
-            return;
-        }
-        switch (decision.executionType)
-        {
-            case ThrowExecutionType.OverrideState:
-                StartCoroutine(ApplyOverrideAfterDetach(decision.state));
-                break;
-            case ThrowExecutionType.Cancel:
-                StartCoroutine(ReturnAfterDetach());
-                break;
-            default:
-                Debug.LogError("[ThrowBall] Proposed C must not request another XRI detach.", this);
-                break;
-        }
-    }
 
     /// <summary>
     /// 우리 시스템이 Grab을 관리하는 동안
@@ -164,7 +97,6 @@ public class ThrowBall : MonoBehaviour
         yield return new WaitForEndOfFrame();
         Vector3 homePos = cancelReturnAnchor != null ? cancelReturnAnchor.position : initialRestPosition;
         Quaternion homeRot = cancelReturnAnchor != null ? cancelReturnAnchor.rotation : initialRestRotation;
-        rb.isKinematic = false;
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         rb.position = homePos;
@@ -250,7 +182,7 @@ public class ThrowBall : MonoBehaviour
     }
     private void ApplyState(ThrowState state)
     {
-        rb.isKinematic = false;
+
 
         rb.position =
             state.position;
