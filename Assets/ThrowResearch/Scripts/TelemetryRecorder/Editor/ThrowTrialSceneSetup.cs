@@ -162,6 +162,13 @@ public static class ThrowTrialSceneSetup
         mesh.SetVertices(vertices); mesh.SetTriangles(triangles, 0); mesh.SetColors(colors); mesh.RecalculateBounds();
         return mesh;
     }
+    [MenuItem("Throw Research/Refresh Participant Guidance Font")]
+    public static void RefreshGuidanceFont()
+    {
+        CreateFont();
+        AssetDatabase.SaveAssets();
+    }
+
     private static TMP_FontAsset CreateFont()
     {
         var asset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);

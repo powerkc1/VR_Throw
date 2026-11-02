@@ -8,15 +8,20 @@
 ```text
 <persistentDataPath>/ThrowTelemetry/
   Trials/
-    <trial_id>/
-      <trial_id>_controller.csv
-      <trial_id>_ball.csv
+    <yyyy-MM-dd_HH-mm-ss>/
+      session.json
+      attempt_000/
+        <session_id>_attempt_000_controller.csv
+        <session_id>_attempt_000_ball.csv
+        trial_metadata.json
   Reference/
     <reference_id>/
       <reference_id>_ball.csv
 ```
 
-Controller/Ball은 기존 Trial ID와 CSV 컬럼을 유지합니다. Reference ID는 충돌 방지용 UUID와
+TestMode의 Controller/Ball은 같은 세션/어템프에 보관하고 기존 CSV 컬럼을 유지합니다.
+세션은 기기 로컬 시작 시각으로 이름을 짓고, 어템프는 000부터 증가합니다.
+Reference ID는 충돌 방지용 UUID와
 `_reference` 접미사를 포함합니다. 저장은 기존 파일을 덮어쓰지 않습니다.
 
 `ThrowCsvStorage`가 경로 규칙과 기존 파일 정리를 담당합니다. Capture 녹화 시작 또는
@@ -34,7 +39,7 @@ Visualizer의 최신 Controller 검색은 `Trials` 하위 및 기존 루트 파�
 ## Quest 단독 Capture
 
 `TestMode`의 녹화 흐름은 그대로 사용합니다. A 버튼으로 Trial을 시작하면 Controller/Ball의
-저장 위치가 같은 Trial 폴더로 결정되고, 충돌 또는 수동 종료 시 저장됩니다.
+저장 위치가 같은 세션/어템프 폴더로 결정되고, 충돌 또는 시간 제한 시 저장됩니다.
 폴더 생성과 기존 CSV 정리는 플레이어에서 실행되는 `System.IO` 코드이므로 UnityEditor가 필요하지 않습니다.
 실제 경로는 기기의 `Application.persistentDataPath` 및 저장 완료 로그를 기준으로 확인합니다.
 

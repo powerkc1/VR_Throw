@@ -261,6 +261,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a7166b82ee3dcac4eafd44ae34ec51e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ThrowTrialManager
+  calibrateBeforeScenario: 1
+  calibrationTarget: {x: -1.359, y: 0, z: -8.39984}
+  referenceLaunchVelocity: {x: 0, y: 3, z: -8}
+  referenceLaunchAngularVelocity: {x: 0, y: 0, z: 0}
+  referenceFlightTimeout: 10
   controllerRecorder: {fileID: 875172910}
   ballRecorder: {fileID: 822471666}
   throwController: {fileID: 875172911}
@@ -272,11 +277,18 @@ MonoBehaviour:
   bundledReferenceFallback: {fileID: 4900000, guid: d054cda0ff54b7646b3a4223d6f8b5ae, type: 3}
   referenceDisplay: {fileID: 1739760993}
   guidance: {fileID: 1723210004}
+  scenario:
+  - algorithm: {fileID: 1768256335}
+    repetitions: 10
   repetitionCount: 10
   nextTrialDelay: 3
   maxFlightSeconds: 10
   maxRecordingHeldSeconds: 60
   startOnPlay: 1
+  participantHead: {fileID: 550181912}
+  participantAreaCenter: {fileID: 1602566393}
+  participantAreaRadius: 1.25
+  maxGrabDistance: 0.2
   heldColor: {r: 1, g: 0.8, b: 0.1, a: 1}
   recordingColor: {r: 1, g: 0.18, b: 0.08, a: 1}
   flightColor: {r: 0.12, g: 0.8, b: 1, a: 1}
@@ -733,7 +745,7 @@ Transform:
   m_GameObject: {fileID: 822471661}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1.207, y: 1.075, z: -1.376}
+  m_LocalPosition: {x: -1.5534201, y: 1.075, z: -0.25}
   m_LocalScale: {x: 0.073, y: 0.073, z: 0.073}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -869,7 +881,7 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  m_ThrowVelocityScale: 1.5
+  m_ThrowVelocityScale: 2
   m_ThrowAngularVelocityScale: 1
   m_ForceGravityOnDetach: 0
   m_RetainTransformParent: 1
@@ -1816,10 +1828,10 @@ Rigidbody:
     m_Bits: 0
   m_ImplicitCom: 1
   m_ImplicitTensor: 1
-  m_UseGravity: 1
-  m_IsKinematic: 0
+  m_UseGravity: 0
+  m_IsKinematic: 1
   m_Interpolate: 0
-  m_Constraints: 0
+  m_Constraints: 126
   m_CollisionDetection: 0
 --- !u!65 &1654663741
 BoxCollider:
@@ -1908,7 +1920,7 @@ Transform:
   m_GameObject: {fileID: 1654663739}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1.16158, y: 0.5, z: -1.6506}
+  m_LocalPosition: {x: -1.508, y: 0.5, z: -0.7}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2092,7 +2104,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66cd3380c24971e4dbfb8ea2518856eb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::XriBaselineThrowAlgorithm
-  releaseRule: 3
+  releaseRule: 0
   gripReleaseThreshold: 0.2
   triggerReleaseThreshold: 0.2
 --- !u!114 &1768256336
@@ -2108,9 +2120,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GripTriggerGrabPolicy
   gripGrabThreshold: 0.6
-  triggerGrabThreshold: 0.6
+  triggerGrabThreshold: 0
   gripResetThreshold: 0.2
-  triggerResetThreshold: 0.2
+  triggerResetThreshold: 0
 --- !u!4 &1768256337
 Transform:
   m_ObjectHideFlags: 0

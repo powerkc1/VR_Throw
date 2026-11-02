@@ -11,6 +11,29 @@ public class ThrowBall : MonoBehaviour
     private Rigidbody rb;
 
     private XRGrabInteractable grabInteractable;
+    private bool waitingLocked;
+    private RigidbodyConstraints waitingConstraints;
+    private bool waitingGravity;
+    public bool IsWaitingLocked => waitingLocked;
+
+    // Keep the Rigidbody dynamic so XRI can restore a throwable state on detach.
+    public void LockUntilGrabbed()
+    {
+        var body = Rigidbody;
+        if (!waitingLocked) { waitingConstraints = body.constraints; waitingGravity = body.useGravity; }
+        waitingLocked = true;
+        if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+        body.constraints = RigidbodyConstraints.FreezeAll;
+        body.useGravity = false;
+    }
+
+    public void UnlockWaitingBall()
+    {
+        if (!waitingLocked) return;
+        Rigidbody.constraints = waitingConstraints;
+        Rigidbody.useGravity = waitingGravity;
+        waitingLocked = false;
+    }
 
 
     // Controller OnEnable can run before this ball's Awake during scene loading.
@@ -42,7 +65,8 @@ public class ThrowBall : MonoBehaviour
     /// </summary>
     public void PrepareManagedGrab()
     {
-        grabInteractable.throwOnDetach =
+        UnlockWaitingBall();
+        GrabInteractable.throwOnDetach =
             false;
     }
 

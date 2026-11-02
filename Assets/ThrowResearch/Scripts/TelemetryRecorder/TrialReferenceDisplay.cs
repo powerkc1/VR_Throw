@@ -16,9 +16,20 @@ public class TrialReferenceDisplay : MonoBehaviour
     {
         trajectory.positionCount = reference.Positions.Count;
         for (int i = 0; i < reference.Positions.Count; i++) trajectory.SetPosition(i, reference.Positions[i]);
+        ShowTarget(reference.ImpactPosition);
+    }
+
+    public void ShowTargetOnly(Vector3 target)
+    {
+        trajectory.positionCount = 0;
+        ShowTarget(target);
+    }
+
+    public void ShowTarget(Vector3 target)
+    {
         // Ground only the decorative markers. CSV trajectory and measured impact are never rewritten.
         Physics.SyncTransforms();
-        Vector3 floorPoint = reference.ImpactPosition;
+        Vector3 floorPoint = target;
         if (Physics.Raycast(floorPoint + Vector3.up * 10f, Vector3.down, out RaycastHit hit, 20f, groundLayers, QueryTriggerInteraction.Ignore))
             floorPoint = hit.point;
         DisplayGroundPoint = floorPoint;

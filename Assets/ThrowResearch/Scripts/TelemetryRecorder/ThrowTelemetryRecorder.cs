@@ -11,6 +11,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 public class ThrowTelemetryRecorder : MonoBehaviour
 {
+    public Transform ControllerTransform => controllerTransform;
     [Header("HMD")]
     [SerializeField]
     private Transform headTransform;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -21,6 +22,57 @@ public static class ThrowCsvStorage
     {
         ValidateName(trialId);
         return Path.Combine(root ?? Root, reference ? "Reference" : "Trials", trialId);
+    }
+
+    public static string SessionFolder(string sessionId, string root = null)
+    {
+        ValidateName(sessionId);
+        return Path.Combine(root ?? Root, "Trials", sessionId);
+    }
+
+    public static string AttemptFolder(string sessionId, int attempt, string root = null)
+    {
+        if (attempt < 0) throw new ArgumentOutOfRangeException(nameof(attempt));
+        return Path.Combine(SessionFolder(sessionId, root), "attempt_" + attempt.ToString("D3", CultureInfo.InvariantCulture));
+    }
+
+    // The manifest reserves a fresh session even if two creators race in the same second.
+    public static string CreateSessionFolder(DateTimeOffset startedAt, string root = null, string sessionUid = null)
+    {
+        EnsureFolders(root);
+        string timestamp = startedAt.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+        for (int suffix = 1; ; suffix++)
+        {
+            string id = timestamp + (suffix == 1 ? "" : "_" + suffix.ToString("D2", CultureInfo.InvariantCulture));
+            string folder = SessionFolder(id, root);
+            if (Directory.Exists(folder) || File.Exists(folder)) continue;
+            string manifest = Path.Combine(folder, "session.json");
+            var metadata = new SessionMetadata
+            {
+                sessionId = id, sessionUid = sessionUid ?? Guid.NewGuid().ToString("N"),
+                startedAtLocal = startedAt.ToString("O", CultureInfo.InvariantCulture),
+                startedAtUtc = startedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+                utcOffset = startedAt.ToString("zzz", CultureInfo.InvariantCulture)
+            };
+            FileStream reservation;
+            try
+            {
+                Directory.CreateDirectory(folder);
+                reservation = new FileStream(manifest, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
+            catch (IOException) when (File.Exists(manifest)) { continue; }
+            // Write failures must escape rather than being mistaken for a reservation collision.
+            using (reservation)
+            using (var writer = new StreamWriter(reservation, new UTF8Encoding(false)))
+                writer.Write(JsonUtility.ToJson(metadata, true));
+            return folder;
+        }
+    }
+
+    [Serializable] private class SessionMetadata
+    {
+        public int layoutVersion = 2;
+        public string sessionId, sessionUid, startedAtLocal, startedAtUtc, utcOffset;
     }
 
     public static string CapturePath(string trialId, bool controller, string root = null) =>

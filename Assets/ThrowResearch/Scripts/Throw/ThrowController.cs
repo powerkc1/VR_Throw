@@ -55,10 +55,40 @@ public class ThrowController : MonoBehaviour
 
     private IThrowAlgorithm baselineAlgorithm;
     private IThrowAlgorithm proposedAlgorithm;
+    private MonoBehaviour scenarioAlgorithm;
     private bool experimentInteractionEnabled = true;
+    private float managedGrabDistance;
+    public void SetManagedGrabDistance(float distance) => managedGrabDistance = distance;
+    public bool IsBallWithinGrabDistance()
+    {
+        if (managedGrabDistance <= 0f) return true;
+        if (ball == null || interactor == null) return false;
+        Vector3 hand = interactor.transform.position;
+        float closest = float.PositiveInfinity;
+        foreach (var collider in ball.GetComponentsInChildren<Collider>())
+            if (collider.enabled && !collider.isTrigger)
+                closest = Mathf.Min(closest, (collider.ClosestPoint(hand) - hand).sqrMagnitude);
+        return closest <= managedGrabDistance * managedGrabDistance;
+    }
     public XRBaseInputInteractor Interactor => interactor;
     public ThrowBall Ball => ball;
     public ThrowMode Mode => mode;
+    public MonoBehaviour BaselineAlgorithmBehaviour => baselineAlgorithmBehaviour;
+    public MonoBehaviour ActiveAlgorithmBehaviour => scenarioAlgorithm != null
+        ? scenarioAlgorithm
+        : mode == ThrowMode.Baseline ? baselineAlgorithmBehaviour : proposedAlgorithmBehaviour;
+
+    // Called by the trial manager only after the previous throw has been reset.
+    public void SetScenarioAlgorithm(MonoBehaviour algorithm)
+    {
+        if (ball != null && ball.IsHeld)
+            throw new System.InvalidOperationException("Cannot change algorithm while holding the ball.");
+        if (algorithm is not IThrowAlgorithm)
+            throw new System.ArgumentException("Algorithm must implement IThrowAlgorithm.", nameof(algorithm));
+        scenarioAlgorithm = algorithm;
+        // Retain the legacy mode field for existing telemetry consumers.
+        mode = algorithm == baselineAlgorithmBehaviour ? ThrowMode.Baseline : ThrowMode.Proposed;
+    }
 
     public void SetExperimentInteractionEnabled(bool value) => experimentInteractionEnabled = value;
 
@@ -81,10 +111,9 @@ public class ThrowController : MonoBehaviour
         originalSelectInputMode;
 
 
-    private IThrowAlgorithm ActiveAlgorithm =>
-        mode == ThrowMode.Baseline
-            ? baselineAlgorithm
-            : proposedAlgorithm;
+    private IThrowAlgorithm ActiveAlgorithm => scenarioAlgorithm != null
+        ? scenarioAlgorithm as IThrowAlgorithm
+        : mode == ThrowMode.Baseline ? baselineAlgorithm : proposedAlgorithm;
 
 
     private void Awake()
@@ -247,6 +276,7 @@ public class ThrowController : MonoBehaviour
 
     private void TryGrab()
     {
+        if (!IsBallWithinGrabDistance()) return;
         if (!grabPolicy.ShouldGrab(
                 inputSource))
         {
@@ -262,6 +292,7 @@ public class ThrowController : MonoBehaviour
         }
 
 
+        bool wasWaitingLocked = ball.IsWaitingLocked;
         ball.PrepareManagedGrab();
 
 
@@ -269,6 +300,7 @@ public class ThrowController : MonoBehaviour
         interactor.StartManualInteraction(
             (IXRSelectInteractable)ball.GrabInteractable
         );
+        if (!ball.IsHeld && wasWaitingLocked) ball.LockUntilGrabbed();
 
 
         //if (!ball.IsHeld)
@@ -314,6 +346,7 @@ public class ThrowController : MonoBehaviour
 
         mode =
             newMode;
+        scenarioAlgorithm = null;
     }
 
     private void OnBallGrabbed(
