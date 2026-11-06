@@ -14,7 +14,7 @@ public class CsvThrowLoader : MonoBehaviour
 
     [Tooltip(
         "Load Latest가 꺼져 있을 때 사용할 경로.\n" +
-        "파일명만 적으면 ThrowTelemetry 폴더 안에서 찾습니다.")]
+        "파일명만 적으면 ThrowTelemetry/Trials 및 기존 루트 폴더에서 찾습니다.")]
     [SerializeField]
     private string specificFilePath = "";
 
@@ -48,40 +48,17 @@ public class CsvThrowLoader : MonoBehaviour
 
     private string ResolveCsvPath()
     {
-        string folder = Path.Combine(
-            Application.persistentDataPath,
-            "ThrowTelemetry"
-        );
-
-        if (!Directory.Exists(folder))
-        {
-            Debug.LogError(
-                $"[CSV Loader] 폴더가 존재하지 않습니다:\n{folder}"
-            );
-
-            return null;
-        }
-
         if (loadLatest)
         {
             string latest =
-            Directory
-                .EnumerateFiles(folder, "*_controller.csv")
+            ThrowCsvStorage.ControllerFiles()
                 .OrderByDescending(File.GetLastWriteTimeUtc)
                 .FirstOrDefault();
 
             return latest;
         }
 
-        if (string.IsNullOrWhiteSpace(specificFilePath))
-            return null;
-
-        // 절대경로를 직접 넣은 경우
-        if (Path.IsPathRooted(specificFilePath))
-            return specificFilePath;
-
-        // 파일명만 넣은 경우
-        return Path.Combine(folder, specificFilePath);
+        return ThrowCsvStorage.ResolveControllerInput(specificFilePath);
     }
 
     private ThrowData ParseCsv(string path)
