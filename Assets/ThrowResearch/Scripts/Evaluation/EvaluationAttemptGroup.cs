@@ -48,7 +48,9 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
             RootPath = Path.GetFullPath(Path.IsPathRooted(input) ? input : Path.Combine(Application.persistentDataPath,"ThrowTelemetry",input));
             if (!Directory.Exists(RootPath)) throw new DirectoryNotFoundException("폴더가 없습니다: " + RootPath);
             bool single = IsAttemptFolder(RootPath);
+            bool session = File.Exists(Path.Combine(RootPath, "session.json"));
             string[] folders = single ? new[] { RootPath } : Directory.GetDirectories(RootPath)
+                .Where(p => !session || new DirectoryInfo(p).Name.StartsWith("attempt_", StringComparison.Ordinal))
                 .Where(IsAttemptFolder).OrderBy(p => p, StringComparer.Ordinal).ToArray();
             if (folders.Length == 0) throw new InvalidDataException("Controller CSV가 있는 Attempt 하위 폴더가 없습니다.");
             OutputDirectory = single ? null : Path.Combine(OutputRootOverride ?? Application.persistentDataPath,

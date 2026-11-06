@@ -53,21 +53,13 @@ public class BallCsvLoader : MonoBehaviour
         // Baseline is optional and resolved by exact ID; unrelated files never
         // become algorithm input or prevent Controller-only execution.
         string ballPath = Path.Combine(folder, id + "_ball.csv");
-        if (new DirectoryInfo(folder).Name != id)
-            throw new InvalidDataException($"Attempt 폴더 이름과 CSV의 Trial/Attempt ID가 일치하지 않습니다. 폴더={folder}, 파일 ID={id}");
-        var match = Regex.Match(id, @"^(?<session>.+)_trial_(?<trial>\d+)_attempt_(?<attempt>\d+)$");
-        if (!match.Success || !int.TryParse(match.Groups["trial"].Value, out int trial)
-            || !int.TryParse(match.Groups["attempt"].Value, out int attempt))
-            throw new InvalidDataException("파일 ID는 <session>_trial_NNN_attempt_NNN 형식이어야 합니다.");
         string metadataPath = Path.Combine(folder, "trial_metadata.json");
         if (!File.Exists(metadataPath)) throw new FileNotFoundException("trial_metadata.json이 없습니다.", metadataPath);
         string json = File.ReadAllText(metadataPath);
         EvaluationTrialMetadata metadata;
         try { metadata = JsonUtility.FromJson<EvaluationTrialMetadata>(json); }
         catch (ArgumentException e) { throw new InvalidDataException("metadata JSON을 읽을 수 없습니다.", e); }
-        if (metadata == null || metadata.sessionId != match.Groups["session"].Value
-            || metadata.iteration != trial || metadata.attempt != attempt || trial < 1 || attempt < 1)
-            throw new InvalidDataException("metadata의 sessionId/iteration/attempt와 파일 ID가 일치하지 않습니다.");
+        ValidateAttemptIdentity(folder, id, metadata);
         if (metadata.throwMode != "Baseline")
             throw new InvalidDataException("Baseline 결과를 로드하려면 metadata.throwMode가 Baseline이어야 합니다.");
         if (string.IsNullOrWhiteSpace(metadata.outcome)
@@ -75,6 +67,30 @@ public class BallCsvLoader : MonoBehaviour
             throw new InvalidDataException("metadata의 outcome 또는 timestampUtc가 유효하지 않습니다.");
         // referenceSource is provenance only. Never open it or require it to exist here.
         return new EvaluationAttemptInput(folder, id, controllers[0], ballPath, metadataPath, json, metadata);
+    }
+
+    private static void ValidateAttemptIdentity(string folder, string id, EvaluationTrialMetadata metadata)
+    {
+        if (metadata == null) throw new InvalidDataException("metadata가 없습니다.");
+        var directory = new DirectoryInfo(folder);
+        if (metadata.layoutVersion == 2)
+        {
+            string attemptName = "attempt_" + metadata.attempt.ToString("D3", CultureInfo.InvariantCulture);
+            if (metadata.attempt < 0 || metadata.iteration < 1 || string.IsNullOrWhiteSpace(metadata.sessionId)
+                || directory.Name != attemptName || directory.Parent?.Name != metadata.sessionId
+                || id != metadata.sessionId + "_" + attemptName || metadata.trialId != id)
+                throw new InvalidDataException("v2 metadata와 세션 폴더/Attempt 폴더/CSV ID가 일치하지 않습니다.");
+            return;
+        }
+        if (metadata.layoutVersion != 0 && metadata.layoutVersion != 1)
+            throw new InvalidDataException("지원하지 않는 Attempt layoutVersion입니다.");
+        var match = Regex.Match(id, @"^(?<session>.+)_trial_(?<trial>\d+)_attempt_(?<attempt>\d+)$");
+        if (directory.Name != id || !match.Success
+            || !int.TryParse(match.Groups["trial"].Value, out int trial)
+            || !int.TryParse(match.Groups["attempt"].Value, out int attempt)
+            || metadata.sessionId != match.Groups["session"].Value || metadata.iteration != trial
+            || metadata.attempt != attempt || trial < 1 || attempt < 1)
+            throw new InvalidDataException("metadata의 sessionId/iteration/attempt와 폴더/파일 ID가 일치하지 않습니다.");
     }
 
     public BallTrajectoryData Load(string path)

@@ -500,8 +500,25 @@ public class BallTelemetryRecorder : MonoBehaviour
         }
 
 
-        // Preserve the separate replay workflow; capture/reference never overwrite an earlier run.
-        if (replayRecording) File.WriteAllText(path, sb.ToString());
+        if (replayRecording)
+        {
+            // Publish only complete replay results. Move rejects an existing destination,
+            // including one created after the evaluation manager's initial check.
+            string temporary = Path.Combine(folder, ".proposed-" + Guid.NewGuid().ToString("N") + ".part");
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+                {
+                    writer.Write(sb.ToString());
+                }
+                File.Move(temporary, path);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+        }
         else ThrowCsvStorage.WriteNew(path, sb.ToString());
 
         return path;

@@ -61,12 +61,45 @@ public static class EvaluationReplayInputChecks
             Require(loader.ResolveAttempt(folder).ControllerPath.EndsWith("_controller.csv"), "Baseline parsed as required input");
             File.WriteAllText(Path.Combine(folder,"trial_metadata.json"),"{bad json");
             ExpectFailure(()=>loader.ResolveAttempt(folder), "Malformed metadata accepted");
+            ValidateSessionLayout(loader, Path.GetDirectoryName(folder));
             Debug.Log("[Controller Input Checks] PASS: identity attach, initial grab, release boundary, continued unselected input, causal history, reset, Controller-only resolution and metadata validation.");
         }
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }
 
     public static void RunPlayMode() => AlgorithmCReplayChecks.Run();
+    private static void ValidateSessionLayout(BallCsvLoader loader, string root)
+    {
+        string folder = Path.Combine(root, "session_v2", "attempt_000");
+        Directory.CreateDirectory(folder);
+        string id = "session_v2_attempt_000";
+        File.WriteAllText(Path.Combine(folder, id + "_controller.csv"), "identity fixture");
+        string path = Path.Combine(folder, "trial_metadata.json");
+        var metadata = new EvaluationTrialMetadata
+        {
+            layoutVersion = 2, sessionId = "session_v2", trialId = id,
+            iteration = 1, attempt = 0, throwMode = "Baseline", outcome = "impact",
+            timestampUtc = "2026-11-06T00:00:00Z"
+        };
+        File.WriteAllText(path, JsonUtility.ToJson(metadata));
+        Require(loader.ResolveAttempt(folder).TrialId == id, "v2 zero-based Attempt rejected");
+        metadata.iteration = 3;
+        File.WriteAllText(path, JsonUtility.ToJson(metadata));
+        Require(loader.ResolveAttempt(folder).Metadata.iteration == 3, "Iteration incorrectly tied to Attempt index");
+        metadata.attempt = 1;
+        File.WriteAllText(path, JsonUtility.ToJson(metadata));
+        ExpectFailure(() => loader.ResolveAttempt(folder), "v2 mismatched Attempt accepted");
+        metadata.attempt = 0;
+        metadata.trialId = "unrelated";
+        File.WriteAllText(path, JsonUtility.ToJson(metadata));
+        ExpectFailure(() => loader.ResolveAttempt(folder), "v2 mismatched Trial ID accepted");
+        metadata.trialId = id;
+        string wrongSession = Path.Combine(root, "other_session", "attempt_000");
+        Directory.CreateDirectory(wrongSession);
+        File.Copy(Path.Combine(folder, id + "_controller.csv"), Path.Combine(wrongSession, id + "_controller.csv"));
+        File.WriteAllText(Path.Combine(wrongSession, "trial_metadata.json"), JsonUtility.ToJson(metadata));
+        ExpectFailure(() => loader.ResolveAttempt(wrongSession), "v2 mismatched parent session accepted");
+    }
     private static void Require(bool condition,string message)
     { if (!condition) throw new Exception("[Controller Input Checks] "+message); }
     private static void ExpectFailure(Action action,string message)

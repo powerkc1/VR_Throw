@@ -295,9 +295,12 @@ public class ThrowEvaluationManager : MonoBehaviour
             {
                 environmentBodies[i].position = environmentPoses[i].position;
                 environmentBodies[i].rotation = environmentPoses[i].rotation;
-                environmentBodies[i].linearVelocity = Vector3.zero;
-                environmentBodies[i].angularVelocity = Vector3.zero;
-                environmentBodies[i].WakeUp();
+                if (!environmentBodies[i].isKinematic)
+                {
+                    environmentBodies[i].linearVelocity = Vector3.zero;
+                    environmentBodies[i].angularVelocity = Vector3.zero;
+                    environmentBodies[i].WakeUp();
+                }
             }
             ball.GrabInteractable.enabled = false;
             ball.Rigidbody.isKinematic = false;
