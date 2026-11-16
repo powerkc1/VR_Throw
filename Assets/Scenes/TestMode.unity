@@ -278,12 +278,16 @@ MonoBehaviour:
   referenceDisplay: {fileID: 1739760993}
   guidance: {fileID: 1723210004}
   scenario:
-  - algorithm: {fileID: 1768256339}
-    repetitions: 10
-  - algorithm: {fileID: 1768256335}
-    repetitions: 10
   - algorithm: {fileID: 1768256338}
-    repetitions: 10
+    repetitions: 5
+  - algorithm: {fileID: 1900730002}
+    repetitions: 5
+  - algorithm: {fileID: 1900730015}
+    repetitions: 5
+  - algorithm: {fileID: 1900730102}
+    repetitions: 5
+  - algorithm: {fileID: 1900730106}
+    repetitions: 5
   repetitionCount: 10
   nextTrialDelay: 3
   maxFlightSeconds: 10
@@ -2241,6 +2245,381 @@ MonoBehaviour:
   accelerationGain: 0.012
   rotationGain: 0.006
   maxObservationSeconds: 0.4
+--- !u!1 &1900730000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900730001}
+  - component: {fileID: 1900730002}
+  m_Layer: 0
+  m_Name: PoR - Grip 0.2 Crossing
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900730001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1900730002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3c8d86197aaff04da5e11532c3efc42, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::HermiteReleaseThrowAlgorithm
+  releaseRule: 0
+  gripReleaseThreshold: 0.2
+  armGripThreshold: 0.8
+  intervalFraction: 0.5
+  lookbackSeconds: 0.01
+  openingSearchSeconds: 0.06
+  velocitySpace: 2
+  referenceRotationEuler: {x: 0, y: 0, z: 0}
+  velocityReference: {fileID: 1602566393}
+  releaseVelocityRule: 1
+  useBallCenterOffset: 1
+  useAngularVelocity: 1
+  advanceToDecisionTime: 1
+  maxSampleGapSeconds: 0.05
+  maxRetrospectiveSeconds: 0.1
+  maxLaunchSpeed: 50
+--- !u!1 &1900730004
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900730005}
+  - component: {fileID: 1900730006}
+  m_Layer: 0
+  m_Name: PoR - Crossing Interval Midpoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900730005
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730004}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1900730006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730004}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3c8d86197aaff04da5e11532c3efc42, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::HermiteReleaseThrowAlgorithm
+  releaseRule: 1
+  gripReleaseThreshold: 0.2
+  armGripThreshold: 0.8
+  intervalFraction: 0.5
+  lookbackSeconds: 0.01
+  openingSearchSeconds: 0.06
+  velocitySpace: 2
+  referenceRotationEuler: {x: 0, y: 0, z: 0}
+  velocityReference: {fileID: 1602566393}
+  releaseVelocityRule: 1
+  useBallCenterOffset: 1
+  useAngularVelocity: 1
+  advanceToDecisionTime: 1
+  maxSampleGapSeconds: 0.05
+  maxRetrospectiveSeconds: 0.1
+  maxLaunchSpeed: 50
+--- !u!1 &1900730008
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900730009}
+  - component: {fileID: 1900730010}
+  m_Layer: 0
+  m_Name: PoR - Grip 0.2 minus 10ms
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900730009
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730008}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1900730010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730008}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3c8d86197aaff04da5e11532c3efc42, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::HermiteReleaseThrowAlgorithm
+  releaseRule: 2
+  gripReleaseThreshold: 0.2
+  armGripThreshold: 0.8
+  intervalFraction: 0.5
+  lookbackSeconds: 0.01
+  openingSearchSeconds: 0.06
+  velocitySpace: 2
+  referenceRotationEuler: {x: 0, y: 0, z: 0}
+  velocityReference: {fileID: 1602566393}
+  releaseVelocityRule: 1
+  useBallCenterOffset: 1
+  useAngularVelocity: 1
+  advanceToDecisionTime: 1
+  maxSampleGapSeconds: 0.05
+  maxRetrospectiveSeconds: 0.1
+  maxLaunchSpeed: 50
+--- !u!1 &1900730012
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900730013}
+  - component: {fileID: 1900730014}
+  - component: {fileID: 1900730015}
+  m_Layer: 0
+  m_Name: Grip - Drop Rate x Speed
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900730013
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730012}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1900730014
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730012}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3c8d86197aaff04da5e11532c3efc42, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::HermiteReleaseThrowAlgorithm
+  releaseRule: 0
+  gripReleaseThreshold: 0.2
+  armGripThreshold: 0.8
+  intervalFraction: 0.5
+  lookbackSeconds: 0.01
+  openingSearchSeconds: 0.06
+  velocitySpace: 2
+  referenceRotationEuler: {x: 0, y: 0, z: 0}
+  velocityReference: {fileID: 1602566393}
+  releaseVelocityRule: 1
+  useBallCenterOffset: 1
+  useAngularVelocity: 1
+  advanceToDecisionTime: 1
+  maxSampleGapSeconds: 0.05
+  maxRetrospectiveSeconds: 0.1
+  maxLaunchSpeed: 50
+--- !u!114 &1900730015
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730012}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44705043f46b91c47a5a9e94babc38f4, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GripWeightedThrowAlgorithm
+  weighting: 5
+  startGrip: 0.7
+  releaseGrip: 0.2
+  maxWindowSeconds: 0.1
+  velocitySpace: 2
+  referenceRotationEuler: {x: 0, y: 0, z: 0}
+  velocityReference: {fileID: 1602566393}
+--- !u!1 &1900730100
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900730101}
+  - component: {fileID: 1900730102}
+  m_Layer: 0
+  m_Name: DynamicPoR
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900730101
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730100}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1900730102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3c4bc81173746e182dc4701504f69f7, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::DynamicPoR
+  gripPoRMode: 0
+  gripReleaseThreshold: 0.2
+  armGripThreshold: 0.8
+  openingSearchSeconds: 0.06
+  maxSampleGapSeconds: 0.05
+  velocitySpace: 2
+  referenceRotationEuler: {x: 0, y: 0, z: 0}
+  velocityReference: {fileID: 1602566393}
+  releaseVelocityRule: 1
+  useBallCenterOffset: 1
+  useAngularVelocity: 1
+  advanceToDecisionTime: 1
+  maxRetrospectiveSeconds: 0.1
+  maxLaunchSpeed: 50
+--- !u!1 &1900730104
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900730105}
+  - component: {fileID: 1900730106}
+  m_Layer: 0
+  m_Name: PhysicPoR
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900730105
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730104}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1900730106
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900730104}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11c70256e4124d3fa3d08413f82bf20a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::PhysicPoR
+  gripPoRMode: 0
+  armGripThreshold: 0.8
+  openingSearchSeconds: 0.06
+  maxSampleGapSeconds: 0.05
+  advanceToDecisionTime: 1
+  maxLaunchSpeed: 50
+  gripReleaseThreshold: 0.2
+  windowFrames: 6
+  positionSigma: 0.005
+  velocitySigma: 0.25
+  useAngularVelocity: 1
+  offsetMode: 0
+  runtimeVelocityReference: {fileID: 1602566393}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -2255,3 +2634,9 @@ SceneRoots:
   - {fileID: 1768256337}
   - {fileID: 1739760994}
   - {fileID: 1723210005}
+  - {fileID: 1900730001}
+  - {fileID: 1900730005}
+  - {fileID: 1900730009}
+  - {fileID: 1900730013}
+  - {fileID: 1900730101}
+  - {fileID: 1900730105}
