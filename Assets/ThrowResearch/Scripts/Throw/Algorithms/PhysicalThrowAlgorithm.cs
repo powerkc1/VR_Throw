@@ -40,6 +40,8 @@ public sealed class PhysicalThrowAlgorithm : MonoBehaviour, IThrowAlgorithm
     [Tooltip("Ignore Offset은 속도 추정에 컨트롤러 위치를 그대로 사용합니다. 실제 발사 위치는 공의 릴리즈 위치를 유지합니다.")]
     private OffsetMode offsetMode = OffsetMode.UseBallOffset;
 
+    [SerializeField] private Transform runtimeVelocityReference;
+
     private bool active;
 
     public int WindowFrames
@@ -115,8 +117,9 @@ public sealed class PhysicalThrowAlgorithm : MonoBehaviour, IThrowAlgorithm
             !TryGetReleaseVelocity(samples, firstIndex, releaseIndex, localOffset, out velocity))
             return false;
 
-        Vector3 angularVelocity = useAngularVelocity && IsFinite(release.handAngularVelocity)
-            ? release.handAngularVelocity
+        Vector3 releaseAngular = ToWorld(release.handAngularVelocity);
+        Vector3 angularVelocity = useAngularVelocity && IsFinite(releaseAngular)
+            ? releaseAngular
             : Vector3.zero;
         launch = new ThrowState(release.ballPosition, release.ballRotation, velocity, angularVelocity);
         return true;
@@ -287,12 +290,16 @@ public sealed class PhysicalThrowAlgorithm : MonoBehaviour, IThrowAlgorithm
 
     private bool TryGetBallVelocity(ThrowMotionSample sample, Vector3 worldOffset, out Vector3 velocity)
     {
-        velocity = sample.handVelocity;
+        velocity = ToWorld(sample.handVelocity);
         if (useAngularVelocity && !worldOffset.Equals(Vector3.zero))
-            velocity += Vector3.Cross(sample.handAngularVelocity, worldOffset);
+            velocity += Vector3.Cross(ToWorld(sample.handAngularVelocity), worldOffset);
 
         return IsFinite(velocity);
     }
+
+    private Vector3 ToWorld(Vector3 velocity) =>
+        runtimeVelocityReference == null
+            ? velocity : runtimeVelocityReference.rotation * velocity;
 
     private static bool IsValidRotation(Quaternion rotation) =>
         Mathf.Abs(Quaternion.Dot(rotation, rotation) - 1f) <= 0.01f;

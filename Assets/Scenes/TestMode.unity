@@ -2159,6 +2159,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 72c56af8db394286ac87e005297a8077, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhysicalThrowAlgorithm
+  runtimeVelocityReference: {fileID: 1602566393}
   gripReleaseThreshold: 0.2
   windowFrames: 6
   positionSigma: 0.005
