@@ -1,0 +1,12 @@
+{
+  "record_counts": {
+    "explore": 8460,
+    "refine": 3540,
+    "2026-11-07_22-58-21": 540,
+    "2026-11-07_23-26-10": 540
+  },
+  "max_independent_xz_error_difference_m": 8.369945252439948e-07,
+  "issues": {},
+  "future_samples": 0,
+  "all_report_images_exist": true
+}

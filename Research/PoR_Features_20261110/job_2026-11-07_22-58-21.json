@@ -1,0 +1,21 @@
+{
+  "session": "2026-11-07_22-58-21",
+  "mode": "validate",
+  "rules": [
+    "fidelity",
+    "fixed:-110",
+    "vertical",
+    "peak:-100",
+    "rise:0.7",
+    "stable:.7"
+  ],
+  "masks": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ]
+}

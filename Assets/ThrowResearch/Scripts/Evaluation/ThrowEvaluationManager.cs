@@ -14,6 +14,8 @@ public class ThrowEvaluationManager : MonoBehaviour
     public ControllerReplayAdapter replayAdapter;
     public ThrowMotionHistory history;
     public MonoBehaviour proposedAlgorithm;
+    public bool AnalysisOnly => proposedAlgorithm is ProposedBThrowAlgorithm b && !b.HasStateGenerator;
+    public ThrowData ControllerData => controllerData;
     public ThrowBall ball;
     public BallTelemetryRecorder ballRecorder;
     public BallTrajectoryVisualizer visualizer;
@@ -90,7 +92,9 @@ public class ThrowEvaluationManager : MonoBehaviour
     private string replayOutputDirectoryOverride;
     private string groupOutputDirectory;
     public string ProposedOutputDirectory => string.IsNullOrEmpty(replayOutputDirectoryOverride)
-        ? groupOutputDirectory ?? Path.Combine(Application.persistentDataPath, "ProposedTelemetry") : replayOutputDirectoryOverride;
+        ? (proposedAlgorithm is ProposedBThrowAlgorithm
+            ? Path.Combine(groupOutputDirectory ?? Path.Combine(Application.persistentDataPath, "ProposedTelemetry"), "AlgorithmB")
+            : groupOutputDirectory ?? Path.Combine(Application.persistentDataPath, "ProposedTelemetry")) : replayOutputDirectoryOverride;
     private double runStartTime;
     private ThrowData controllerData;
     private IThrowAlgorithm algorithm;
@@ -170,6 +174,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         attemptFolderPath = folder;
         LoadBaseline();
         if (LoadedControllerPath == null || LoadedAttempt == null) return;
+        if (AnalysisOnly) { Status = "B State 생성 미구현 · Baseline 분석 준비됨"; return; }
         string existing = Path.Combine(ProposedOutputDirectory, LoadedAttempt.TrialId + "_proposed_ball.csv");
         if (File.Exists(existing)) LoadProposedResult();
         else StartProposed(false);
@@ -227,6 +232,17 @@ public class ThrowEvaluationManager : MonoBehaviour
             if (baselineIssue != null) Notify("Baseline 비교 제외: " + baselineIssue, EvaluationNoticeKind.Warning);
             RefreshObservationBounds();
             LoadObserverHeadPose();
+            if (LoadedAttempt?.Metadata.layoutVersion == 2 &&
+                !string.Equals(ReferenceSha256, LoadedAttempt.Metadata.referenceSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                string localReference = ballLoader.FindReference(LoadedAttempt);
+                if (localReference != null)
+                {
+                    LoadReferenceCsv(localReference);
+                    GameView?.UseLoadedReferencePath(localReference);
+                }
+                else Notify("이 세션의 동적 Reference CSV를 Reference 입력란에 연결해 주세요.", EvaluationNoticeKind.Warning);
+            }
             ValidateReferenceAssociation();
         }
         catch (Exception e) { ResetLoadedInputs(); Fail(e); }
@@ -258,6 +274,12 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void StartProposed(bool reloadInputs)
     {
         if (Running) return;
+        if (AnalysisOnly)
+        {
+            if (reloadInputs) LoadBaseline();
+            Notify("B State 생성이 비어 있습니다. Baseline 기록을 분석해 주세요.");
+            return;
+        }
         try
         {
             // ContextMenu runs reload independently; the Game View workflow has just
@@ -392,6 +414,11 @@ public class ThrowEvaluationManager : MonoBehaviour
                         StopProposed(ProposedReplayOutcome.Cancelled, (algorithm as IThrowAlgorithmDiagnostics)?.LastFailureReason ?? "알고리즘이 투척을 취소했습니다.");
                         return;
                     }
+                    if (decision.executionType != ThrowExecutionType.OverrideState)
+                    {
+                        StopProposed(ProposedReplayOutcome.InputUnavailable, "XRI Native 발사는 Offline에서 새로 계산하지 않습니다. Baseline 기록을 사용해 주세요.");
+                        return;
+                    }
                     ProposedRun.launchState = decision.state;
                     ball.ExecuteReplayThrow(decision);
                     ballRecorder.RecordReplayRelease();
@@ -473,6 +500,8 @@ public class ThrowEvaluationManager : MonoBehaviour
     public void LoadProposedResult()
     {
         if (Running || LoadedControllerPath == null) return;
+        if (AnalysisOnly)
+        { Notify("기존 Proposed CSV는 B 결과로 불러오지 않습니다."); return; }
         try
         {
             string file = Path.GetFileName(LoadedControllerPath);

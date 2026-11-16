@@ -1,0 +1,9 @@
+{
+  "frozen_at_utc": "2026-11-09T16:03:12.366035+00:00",
+  "primary": "point_m2_-110",
+  "secondary": "interval_-110_40_uniform",
+  "selection_source": "2026-11-04_23-56-45 only",
+  "validation": "2026-11-07_22-58-21",
+  "holdout": "2026-11-07_23-26-10",
+  "rule": "real release time and position; replace elevation only from last Controller sample at/before -110ms; baseline speed and horizontal direction retained; recorded rotation/spin retained; no tuning after freeze"
+}

@@ -1,4 +1,4 @@
-# VR Throw 개발 변경 이력
+﻿# VR Throw 개발 변경 이력
 
 정리일: 2026-11-01 · 대상: `feature/throw-data`의 Evaluation 작업.
 
@@ -142,9 +142,53 @@
 - 통합 후 Runtime/Editor 컴파일과 복제 Unity Play Mode를 검사했다. 두 Scene의 기존 알고리즘 슬롯·Grab Policy·Recorder·C′ 참조 및 누락 스크립트 없음, Ball/Floor/Cube 물리 일치를 확인했다. 실제 12개 상세 대조와 10+60개 묶음 실행, 기존 UI/재생/평가 검사를 통과했다. 원본 입력과 정상 경로의 Proposed 70개 해시를 보존했다.
 - 원래 PR 브랜치에 통합 결과를 반영하되 main 자체를 병합하는 단계는 별도다. TestMode는 로컬 검증 버전으로 복구했으며 팀원 A의 최종 최신화는 후속 병합으로 관리한다. 실제 XR 기기·화면 픽셀 검증은 포함하지 않았다. 시작 시 기존 Unity SearchDatabase 예외가 별도로 기록됐지만 기능 검사 종료 코드는 0이었다.
 
+## 2026-11-03 — 알고리즘 B 골격 및 Baseline State 분석
+
+- C′ 전용 계산·연결·검사 코드를 제거하고 B를 두 Scene에 연결했다. B는 기존 Baseline PoR 판단을 공유하고 State 생성 슬롯은 비워 두었다. Live 미보정 B는 XRI Native를 사용한다. 기존 설정 항목으로 Grip 단독 Grab/Release/Re-arm을 맞췄다.
+- B 계산 방향을 정하기 전에 관찰할 수 있도록 Evaluation CSV Load를 Baseline 분석 모드로 연결했다. 기존 C′ 결과는 B로 재사용하지 않으며 원본 CSV와 기존 결과 파일을 보존한다.
+- State Analysis에서 Attempt/flight segment별 Release 기록 State·착지 거리/좌우/앞뒤 오차, Controller 속력/방향의 시간 그래프, 축 선택 산점도를 제공한다. 관찰 구간 조절은 화면 표시용이다. 알고리즘 window·가중치·보정 수식은 구현하지 않았다.
+- 착지 기준은 대응한 Reference의 Impact이며 방향 기준은 Reference 발사→착지의 수평 방향이다. Release는 Live Recorder의 기록 행을 관찰하므로 정확한 물리 분리 순간과 동일하다고 보장하지 않는다. 실제·추정 Impact에 대한 추가 분리 기능은 만들지 않았다. Runtime/Editor 컴파일과 복제 Unity 6000.3.24f1 Play Mode 검사에 통과했다. 실제 10개 Attempt의 분석값, 빈 State의 XRI 위임, C′ 결과 미재사용, CSV 해시 보존, 개별/묶음 Replay 진입 및 두 Scene의 물리 일치를 확인했다. 로그는 `Logs/BAnalysis-Fixture.log`다. 기존 Unity SearchDatabase 시작 예외는 별도로 발생했다. 실제 XR 투척·마우스 조작·화면 픽셀·Player 빌드는 미검증이다.
+
+## 2026-11-05 — 새 Attempt 묶음 및 동적 Reference 연결
+
+- `memberA_throw_sixty2`의 `attempt_000~059`, `<session>_attempt_NNN` CSV와 layoutVersion 2 metadata를 지원했다. 기존 이름 규칙도 유지하고 새 형식의 trialId/sessionId/attempt 대응을 검증한다. Controller 42열·Ball 23열은 변경하지 않았다.
+- 새 Live 저장 구조에서는 폴더명이 CSV ID와 같지 않고 Attempt가 0부터 시작하므로 기존 로더가 거부했다. iteration은 별도 반복 번호로 보존한다.
+- metadata에 기록된 Reference 파일명을 PC의 알려진 로컬 경로에서 찾고 SHA-256이 일치할 때 자동 연결한다. Live에서 생성된 동적 Reference를 그대로 사용하며 위치·속도를 재보정하지 않는다. 원본 Attempt 및 Reference 파일은 읽기 전용으로 취급한다.
+- 자동 탐색이 실패하면 Reference 입력란에서 직접 연결한다. 실제 데이터 60개는 하나의 세션·동일한 동적 Reference 해시를 기록하고 있다. Runtime/Editor 컴파일, 복제 Unity Play Mode에서 새 형식 60개 및 기존 형식 10개를 통과했다. 동적 Reference 자동 연결·해시 대응, ID 불일치 거부, 분석 수치·재생 진입 및 원본/기존 결과 CSV 해시 보존을 확인했다. 로그는 `Logs/LayoutV2-Native.log`, `Logs/LayoutLegacy-Native.log`다. 기존 Unity SearchDatabase 시작 예외는 별도로 기록되었다. 실제 XR 개인화 Reference 생성 과정 및 화면 조작은 이번 검사 범위가 아니다.
+
+## 2026-11-09 — History 시점·구간 실험 화면 v2
+
+- 기존 분석 화면을 공통 레이아웃의 네 탭(시점/구간/묶음/State 분포), 이름만 있는 Attempt 목록·↑↓ 선택, 오른쪽 선택/전체 3D 미리보기로 구성했다. 실제 Release는 고정하고 전체 잡기 History에서 과거 시점·구간을 선택한다.
+- History 선택 규칙을 시험하도록 동일한 상대 시간 설정을 전체 Attempt에 적용하고 결과는 메모리에만 보관한다. 별도 PhysicsScene에 기존 Ball·환경을 같은 설정으로 복제하고 ThrowBall Override와 기존 Impact 처리를 재사용한다. Live 프레임워크·Scene·CSV 계약은 이번 작업에서 수정하지 않았다.
+- 시점 후보는 과거 Controller pose와 계산 속도, 구간 후보는 선택한 기준 pose와 시간/사용자 가중 속도 벡터 평균을 쓴다. 각속도는 0, attach는 기존 identity 관계다. 기록된 Baseline 분석표는 후보 결과와 분리하며 B의 실제 State 생성 슬롯은 비어 있다. 묶음 비교의 실제 6개 시간 후보로 개선/악화를 확인한다.
+- Runtime/Editor 컴파일, 복제 Unity Play Mode에서 실제 60개 시점·균등/가중 구간 계산, 360개 비교 셀, State/시간 대응·선택·캐시 재열기·CSV 해시 보존 검사를 통과했다. 실제 Release 시점 Controller State 시험의 59개는 Impact 오차를 얻었고 나머지는 N/A로 유지했다. 기존 SearchDatabase 시작 예외는 별도로 발생했다. 그래픽 실행 로그에 새 UI 예외는 없었지만 앱 접근 승인 시간 초과로 화면 캡처·물리 마우스 조작은 확인하지 못했다. 검증용 클래스·파일은 사용 후 제거했다.
+
+## 2026-11-09 — History 실험의 변수 통제와 분석 화면 정리
+
+- 묶음 비교의 고정 시간 후보 표를 제거하고 시점/구간/State 분포 세 탭으로 정리했다. 구간 옆에는 현재 설정의 Attempt별 착지 오차 변화 한 열만 표시하며 목록 선택·스크롤을 대응시켰다. State 분포의 History는 제거했다.
+- 두 실험 탭에서 발사 위치를 과거 선택 위치 또는 기록된 실제 Release 위치로 선택한다. 과거 구간 위치는 끝 샘플을 사용하고 회전은 선택 샘플을 유지한다. 속력·상하각·수평 방향은 각각 해당 Attempt의 Baseline 발사 값으로 고정할 수 있다. 기록 그래프는 그대로 두고 후보 State 성분만 통제한다.
+- 구간은 시작/중간/끝 pose 및 균등/가중 모드를 제거하고 사용자 가중치만 남겼다. 네 노드의 선형 가중치와 Δt로 속도 벡터를 평균하며, 모두 1이면 균등 평균이다. 그래프 양끝은 선택한 시작/끝 ms다. 신호명은 작은 글씨로 오른쪽에 옮겼고 3D 미리보기는 기존 카메라 Navigate를 재사용해 우클릭/WASD/QE/Shift/Esc로 조작한다.
+- Runtime/Editor 컴파일과 복제 Unity Play Mode에서 실제 60개 Attempt의 위치 선택 두 방식·고정 8개 조합·균등/사용자 가중 구간·과거 표본 사용·선택 및 캐시 재열기를 확인했다. 모든 persistent CSV 해시와 파일 개수 보존, 빈 B State 슬롯 유지, 카메라 이동 API를 확인했다. 기존 SearchDatabase 시작 예외는 별도 발생했다. 실제 마우스 조작·최종 화면 배치는 미검증이다. 검증용 클래스·임시 컴파일 결과·검사 로그는 사용 후 제거했다. Live/TestMode·물리 설정·알고리즘 계약은 이번 변경 대상이 아니다.
+
+## 2026-11-10 — B 구현 전 History 선택 실험과 별도 세션 검증
+
+- 실제 Release 시각을 0ms로 유지하고 기본 후보는 Baseline 기록 그대로 표시하도록 분석창을 맞췄다. 과거 시점에서 선택 성분만 교체하며 기본 위치·회전·각속도는 Release 기록을 유지한다. 정확한 시점 재현을 위해 ms 입력·적용을 추가했다. Release 입력 판단과 B State Generator는 변경하지 않았다.
+- 60회씩 세 세션에서 Unity Rigidbody 13,080회 시뮬레이션을 수행했다. 탐색의 7개 성분 조합×20개 시점, 시간 세분화·구간 폭·가중·위치·속력 최고점 실험 후 -110ms 상하각 교체를 고정하고 별도 두 세션에 적용했다. 탐색/별도1/최종검증 평균 착지 오차는 Baseline 0.907/3.467/1.584m, 후보 0.768/2.883/3.024m였다. 마지막 세션에서 실패해 일반 규칙으로 채택하지 않았다. 구간 평균·가중은 추가 이점이 작거나 같은 검증 실패를 보였다.
+- 과거 각도 분포가 세션마다 달랐고 최종 세션에서는 -82.5~80.1도로 넓었다. 같은 시간 지연이 같은 운동 상태를 보장하지 않는다는 관찰이다. 새 패턴을 억지로 추가하거나 검증 결과에 맞춰 재튜닝하지 않았다. 기록 State 재발사의 착지점 차이가 일부 후속 Attempt에서 1m 이상 발생해 시뮬레이션 재현 한계를 명시했다. 공식 평가에는 모든 Attempt·기존 Impact 추정을 포함했다.
+- Runtime/Editor 컴파일·Play Mode·Framework 연결 검사를 통과했다. 원본 CSV/metadata 561개 해시 보존, 미래 샘플 미사용, 독립 XZ 거리 계산(0.00002m 이내), 실제 Game View 캡처 10장을 확인했다. 기존 Unity SearchDatabase 시작 예외는 별도 발생했다. 실제 수동 마우스 조작·XR·Player 빌드는 미검증이다. 임시 Unity 실험/캡처 클래스와 로그는 사용 후 제거했다.
+- 결과·조건·반례·신뢰구간의 한계·사용자 재현 시나리오는 [연구 보고서](Research/PoR_20261110/REPORT.html)에, 전체 수치는 같은 폴더의 JSONL/요약 CSV에 보존했다. B 알고리즘은 구현하지 않고 후보 검증 결과까지만 남겼다.
+
+## 2026-11-10 — 움직임 특징에 따른 History 시점 선택 후속 연구
+
+- 탐색 `2026-11-04_23-56-45`와 검증 두 세션에서 최고 속력 전후·속력 상승 단계·상하각 변화율·수직 속도 최고점의 14개 규칙과 7개 성분 조합을 비교했다. Attempt별 실제 과거 샘플, 앞뒤 한 샘플·200ms 범위 민감도까지 24,900개 조건 기록, 중복 계산을 제외한 Unity Rigidbody 15,440회 시뮬레이션을 수행했다. 실제 Release 판단·시각은 유지했다.
+- 탐색의 대표 규칙은 최고 속력 70% 이상인 샘플 중 수직 속도 최대 시점의 상하각만 사용하는 조건이었다. 평균 착지 오차는 탐색/검증1/검증2에서 Baseline 0.907/3.467/1.584m → 0.773/2.927/1.919m였다. 최고점을 기준으로 정렬해도 개별 최소 오차 시점의 분산이 줄지 않았고, 상하각에 다른 성분을 결합한 추가 이점도 확인하지 못했다.
+- 사전 계획한 민감도 중 대표 시점의 다음 Controller 샘플을 쓰면 평균 0.853/3.060/1.507m, 전체 180회 1.986→1.806m로 개선됐다. 한 샘플에 따른 큰 변동과 개별 악화 반례가 있어 후속 후보로 보관했다. 이미 본 검증 자료의 재사용과 다중 탐색 한계를 명시했고 결과에 맞춘 추가 임계값·예외 조건은 만들지 않았다. B State 생성은 구현하지 않았다.
+- Runtime/Editor 컴파일·Play Mode·기존 프레임워크/물리 대응, 독립 시점 선택·속도 재구성·XZ 거리, 실제 Game View 캡처 11개와 수치 대응을 확인했다. 원본 CSV/metadata 561개 해시와 프로젝트 C#/Scene을 보존했다. 일부 조합의 History 부족·Impact 없음은 N/A와 유효 n으로 기록했으며 임의 값을 만들지 않았다. 기존 Impact 추정과 재발사 오차 한계는 유지했다. 실제 XR·수동 조작·Player 빌드는 미검증이다.
+- [후속 연구 보고서](Research/PoR_Features_20261110/REPORT.html)에 가설·절차·평균·반례·캡처·직접 재현 시나리오를 정리했다. 같은 폴더에 전체 조건·선정 시각·관찰 기록표와 재계산 Python을 보존했다. 임시 Unity 실험·캡처 클래스와 로그는 사용 후 제거했다.
+
 ## 현재 적용 상태와 검증 한계
 
-- **현재 알고리즘:** 기본 Proposed는 main의 원본 두 모델을 공통 계약에 연결한 최종 C(C′)다. 평가 실행부에 구버전 C 전용 판정은 없다.
+- **현재 알고리즘:** 기본 Proposed는 B다. PoR은 Baseline과 같고 State 생성은 비어 있다. Evaluation은 Baseline 분석을 수행하며 B 결과를 생성하지 않는다.
 - **프레임워크:** Offline은 동일 입력의 서로 다른 처리 결과를 비교하는 개발·튜닝 환경이다. Live는 참가자가 두 조건을 실제 경험하며 수행하는 별도 사용자 평가다. Offline 결과만으로 Live 효과를 결론내리지 않는다.
 - **기록 계약:** Controller 42열, Ball 23열을 유지한다. 실제 Ball 상태 이름은 `is_held`, `release_event`, `impact_event`다. 기존 샘플의 `xri_select`가 모두 0인 문제를 가짜 값으로 보정하지 않았다.
 - **파일 위치:** Capture 입력 묶음은 `Application.persistentDataPath/ThrowTelemetry`, 묶음 Proposed는 `<묶음명>_Proposed CSV`, 단일 Proposed는 `ProposedTelemetry`다. 현재 PC의 기본 루트는 `C:/Users/mompu/AppData/LocalLow/DefaultCompany/VR_Throw`다. 저장소의 Assets 샘플은 자동 Capture 출력과 별개다.
@@ -157,7 +201,8 @@
 
 - 순차 실행·결정 적용·저장 조율: `Assets/ThrowResearch/Scripts/Evaluation/ThrowEvaluationManager.cs`
 - Controller와 identity attach Held pose 공급: `Assets/ThrowResearch/Scripts/Evaluation/ControllerReplayAdapter.cs`
-- Algorithm C 판단과 보조 계산: `Assets/ThrowResearch/Scripts/Throw/ProposedCThrowAlgorithm.cs`, `CThrowReleaseDetector.cs`, `CThrowMotionDetector.cs`, `CThrowVelocityEstimator.cs`
+- Algorithm B 연결/빈 State 확장: `Assets/ThrowResearch/Scripts/Throw/ProposedBThrowAlgorithm.cs`, `ThrowStateGenerator.cs`
+- State 분석 계산/화면: `Assets/ThrowResearch/Scripts/Evaluation/AttemptStateAnalysis.cs`, `AttemptAnalysisView.cs`
 - Rigidbody 적용: `Assets/ThrowResearch/Scripts/Throw/ThrowBall.cs`
 - 궤적·착지 오차와 평균: `Assets/ThrowResearch/Scripts/Evaluation/TrajectoryEvaluation.cs`
 - 묶음 Precision: `Assets/ThrowResearch/Scripts/Evaluation/GroupPrecisionEvaluation.cs`

@@ -1,0 +1,1 @@
+{"session": "2026-11-04_23-56-45", "mode": "diagnostic", "rules": ["neighbor:-1|vertical", "neighbor:1|vertical", "window200|vertical", "neighbor:-1|peak:-100", "neighbor:1|peak:-100", "window200|peak:-100", "neighbor:-1|rise:0.7", "neighbor:1|rise:0.7", "window200|rise:0.7", "neighbor:-1|stable:.7", "neighbor:1|stable:.7", "window200|stable:.7"], "masks": [2, 6]}

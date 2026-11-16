@@ -1391,12 +1391,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 1768256333}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c70f3051ef1536c4c8507e924849a093, type: 3}
+  m_Script: {fileID: 11500000, guid: 56496d3723af457c91ced9d56403b2c5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TestBacktrackThrowAlgorithm
-  gripReleaseThreshold: 0.2
-  triggerReleaseThreshold: 0.2
-  backtrackSeconds: 0.05
+  m_EditorClassIdentifier: Assembly-CSharp::ProposedBThrowAlgorithm
+  baselinePolicy: {fileID: 1768256335}
+  stateGenerator: {fileID: 0}
 --- !u!114 &1768256335
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1409,7 +1408,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66cd3380c24971e4dbfb8ea2518856eb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::XriBaselineThrowAlgorithm
-  releaseRule: 3
+  releaseRule: 0
   gripReleaseThreshold: 0.2
   triggerReleaseThreshold: 0.2
 --- !u!114 &1768256336
@@ -1425,9 +1424,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GripTriggerGrabPolicy
   gripGrabThreshold: 0.6
-  triggerGrabThreshold: 0.6
+  triggerGrabThreshold: 0
   gripResetThreshold: 0.2
-  triggerResetThreshold: 0.2
+  triggerResetThreshold: 1
 --- !u!4 &1768256337
 Transform:
   m_ObjectHideFlags: 0

@@ -1,0 +1,2 @@
+﻿session,attempt,point_or_interval,requested_ms,start_ms,end_ms,speed_locked,elevation_locked,heading_locked,release_position,baseline_error_m,candidate_error_m,observed_forward_change,observed_lateral_change,reproduced,notes
+,,point,-110,,,True,False,True,True,,,,,,

@@ -8,6 +8,7 @@ public sealed class EvaluationGroupAttempt
 {
     public string Folder, Label, Status, ReferenceHash;
     public BallTrajectoryData Baseline, Proposed;
+    public ThrowData Controller;
     public bool HasImpact;
 }
 
@@ -69,6 +70,9 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
 
     private static bool IsAttemptFolder(string path)
     {
+        string name = new DirectoryInfo(path).Name;
+        if (string.Equals(name, "Calibration", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Reference", StringComparison.OrdinalIgnoreCase)) return false;
         try { return File.Exists(Path.Combine(path,"trial_metadata.json"))
             || Directory.GetFiles(path,"*_controller.csv").Length > 0 || Directory.GetFiles(path,"*_ball.csv").Length > 0; }
         // Keep an inaccessible candidate in the list so preparation reports its
@@ -80,7 +84,8 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
     {
         string name = new DirectoryInfo(path).Name;
         int i = name.LastIndexOf("_attempt_", StringComparison.Ordinal);
-        return i < 0 ? name : "Attempt " + name.Substring(i+9);
+        return name.StartsWith("attempt_",StringComparison.Ordinal) ? "Attempt " + name.Substring(8)
+            : i < 0 ? name : "Attempt " + name.Substring(i+9);
     }
 
     private void Update()
@@ -133,10 +138,11 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
         waiting=false;
         var entry=attempts[active];
         entry.Baseline=manager.Baseline;
+        entry.Controller=manager.ControllerData;
         bool success=manager.ProposedRun==null || manager.ProposedRun.outcome==ProposedReplayOutcome.Success;
         entry.Proposed=success ? manager.Proposed : null;
         entry.HasImpact=entry.Proposed!=null && entry.Proposed.Samples.Any(s=>s.impactEvent);
-        entry.Status=entry.Proposed!=null ? entry.HasImpact?"준비됨":"미완료: Impact 없음" : "실행 불가: "+manager.Status;
+        entry.Status=manager.AnalysisOnly ? (entry.Baseline != null ? "Baseline 분석 준비됨" : "Baseline 없음") : entry.Proposed!=null ? entry.HasImpact?"준비됨":"미완료: Impact 없음" : "실행 불가: "+manager.Status;
     }
 
     private void Complete()
@@ -145,6 +151,12 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
         int first=attempts.FindIndex(a=>a.Baseline!=null || a.Proposed!=null);
         if (first>=0) Select(first);
         RefreshPrecision();
+        if (manager.AnalysisOnly)
+        {
+            int count = attempts.Count(a => a.Baseline != null);
+            manager.ReportGroupNotice($"Baseline 분석 {count}/{attempts.Count}개 준비됨 · B State 생성 미구현.", count == attempts.Count ? EvaluationNoticeKind.Success : EvaluationNoticeKind.Warning);
+            return;
+        }
         int ready=attempts.Count(a=>a.Proposed!=null), incomplete=attempts.Count(a=>a.Proposed!=null && !a.HasImpact);
         manager.ReportGroupNotice($"{attempts.Count}개 Attempt 처리 완료 · 결과 {ready}개 · 미완료 {incomplete}개 · 실행 불가 {attempts.Count-ready}개.",
             ready==attempts.Count && incomplete==0?EvaluationNoticeKind.Success:EvaluationNoticeKind.Warning);
@@ -158,7 +170,7 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
         manager.attemptFolderPath=attempts[index].Folder;
         manager.LoadBaseline();
         if (attempts[index].Proposed!=null) manager.LoadProposedResult();
-        if (attempts[index].Proposed==null) manager.ReportGroupNotice(attempts[index].Status,EvaluationNoticeKind.Warning);
+        if (!manager.AnalysisOnly && attempts[index].Proposed==null) manager.ReportGroupNotice(attempts[index].Status,EvaluationNoticeKind.Warning);
     }
 
     public void ShowAll()

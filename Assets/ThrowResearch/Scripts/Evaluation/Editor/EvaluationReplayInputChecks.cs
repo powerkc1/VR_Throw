@@ -66,7 +66,7 @@ public static class EvaluationReplayInputChecks
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }
 
-    public static void RunPlayMode() => AlgorithmCReplayChecks.Run();
+    public static void RunPlayMode() => AlgorithmBAnalysisChecks.Run();
     private static void Require(bool condition,string message)
     { if (!condition) throw new Exception("[Controller Input Checks] "+message); }
     private static void ExpectFailure(Action action,string message)

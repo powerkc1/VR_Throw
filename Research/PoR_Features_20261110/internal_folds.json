@@ -1,0 +1,44 @@
+[
+  {
+    "block": 1,
+    "rule": "vertical",
+    "mask": 2,
+    "n": 10,
+    "delta": -0.31581432819366456
+  },
+  {
+    "block": 2,
+    "rule": "peak:-100",
+    "mask": 2,
+    "n": 10,
+    "delta": -0.17762763500213624
+  },
+  {
+    "block": 3,
+    "rule": "vertical",
+    "mask": 2,
+    "n": 10,
+    "delta": -0.3065605416893959
+  },
+  {
+    "block": 4,
+    "rule": "vertical",
+    "mask": 2,
+    "n": 10,
+    "delta": 0.029185446351766585
+  },
+  {
+    "block": 5,
+    "rule": "vertical",
+    "mask": 2,
+    "n": 10,
+    "delta": 0.10499992072582245
+  },
+  {
+    "block": 6,
+    "rule": "rise:0.7",
+    "mask": 2,
+    "n": 10,
+    "delta": 0.2968493364751339
+  }
+]

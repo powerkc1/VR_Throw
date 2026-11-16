@@ -1,0 +1,12 @@
+{
+  "records": 24900,
+  "native_simulations": 15440,
+  "missing_impacts_or_issues": 25,
+  "future_samples": 0,
+  "independent_selection_mismatches": [],
+  "max_independent_error_difference_m": 8.616679298967256e-07,
+  "max_independent_velocity_difference_mps": 1.7775739549258454e-06,
+  "source_files": 561,
+  "source_changes": [],
+  "workspace_cs_scene_changes": []
+}

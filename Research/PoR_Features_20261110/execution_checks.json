@@ -1,0 +1,77 @@
+{
+  "PoRFeatureCapture.log": {
+    "script_compile_errors": [],
+    "exception_names": [
+      "ArgumentOutOfRangeException"
+    ],
+    "native_progress_count": 0,
+    "captures": [
+      "viewport_0_0.png 1536x768 error=0.4143707",
+      "viewport_0_1.png 1536x768 error=0.6222732",
+      "viewport_1_0.png 1536x768 error=2.284251",
+      "viewport_1_1.png 1536x768 error=3.609037",
+      "viewport_2_0.png 1536x768 error=0.1266724",
+      "viewport_2_1.png 1536x768 error=1.674583",
+      "viewport_2_2.png 1536x768 error=3.193284",
+      "viewport_2_fixed.png 1536x768 error=4.712067",
+      "viewport_sensitivity_0.png 1536x768 error=1.557117",
+      "viewport_sensitivity_1.png 1536x768 error=0.2843474",
+      "viewport_sensitivity_2.png 1536x768 error=0.972198"
+    ],
+    "normal_shutdown": true
+  },
+  "PoRFeatureDiag_2026-11-04_23-56-45.log": {
+    "script_compile_errors": [],
+    "exception_names": [
+      "ArgumentOutOfRangeException"
+    ],
+    "native_progress_count": 60,
+    "captures": [],
+    "normal_shutdown": true
+  },
+  "PoRFeatureDiag_2026-11-07_22-58-21.log": {
+    "script_compile_errors": [],
+    "exception_names": [
+      "ArgumentOutOfRangeException"
+    ],
+    "native_progress_count": 60,
+    "captures": [],
+    "normal_shutdown": true
+  },
+  "PoRFeatureDiag_2026-11-07_23-26-10.log": {
+    "script_compile_errors": [],
+    "exception_names": [
+      "ArgumentOutOfRangeException"
+    ],
+    "native_progress_count": 60,
+    "captures": [],
+    "normal_shutdown": true
+  },
+  "PoRFeatureExplore.log": {
+    "script_compile_errors": [],
+    "exception_names": [
+      "ArgumentOutOfRangeException"
+    ],
+    "native_progress_count": 60,
+    "captures": [],
+    "normal_shutdown": true
+  },
+  "PoRFeature_2026-11-07_22-58-21.log": {
+    "script_compile_errors": [],
+    "exception_names": [
+      "ArgumentOutOfRangeException"
+    ],
+    "native_progress_count": 60,
+    "captures": [],
+    "normal_shutdown": true
+  },
+  "PoRFeature_2026-11-07_23-26-10.log": {
+    "script_compile_errors": [],
+    "exception_names": [
+      "ArgumentOutOfRangeException"
+    ],
+    "native_progress_count": 60,
+    "captures": [],
+    "normal_shutdown": true
+  }
+}

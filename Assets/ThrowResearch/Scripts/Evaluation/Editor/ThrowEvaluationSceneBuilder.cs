@@ -48,8 +48,13 @@ public static class ThrowEvaluationSceneBuilder
         manager.ballLoader = root.AddComponent<BallCsvLoader>();
         manager.replayAdapter = root.AddComponent<ControllerReplayAdapter>();
         manager.history = root.AddComponent<ThrowMotionHistory>();
-        manager.proposedAlgorithm = root.AddComponent<ProposedCThrowAlgorithm>();
-        ((ProposedCThrowAlgorithm)manager.proposedAlgorithm).Configure(ball, manager.history);
+        var baselinePolicy = root.AddComponent<XriBaselineThrowAlgorithm>();
+        var policySettings = new SerializedObject(baselinePolicy);
+        policySettings.FindProperty("releaseRule").enumValueIndex = (int)BaselineReleaseRule.GripReleased;
+        policySettings.ApplyModifiedPropertiesWithoutUndo();
+        var b = root.AddComponent<ProposedBThrowAlgorithm>();
+        b.Configure(baselinePolicy);
+        manager.proposedAlgorithm = b;
         manager.visualizer = root.AddComponent<BallTrajectoryVisualizer>();
         manager.ball = ball;
         manager.ballRecorder = recorder;

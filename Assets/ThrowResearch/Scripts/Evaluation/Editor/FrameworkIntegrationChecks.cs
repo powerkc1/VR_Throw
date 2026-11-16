@@ -23,8 +23,10 @@ public static class FrameworkIntegrationChecks
         Reference<ThrowInputSource>(fields,"inputSource");
         Reference<ThrowMotionHistory>(fields,"motionHistory");
         Require(Reference<MonoBehaviour>(fields,"grabPolicyBehaviour") is IGrabPolicy,"Grab policy contract missing");
-        Require(Reference<MonoBehaviour>(fields,"baselineAlgorithmBehaviour") is IThrowAlgorithm,"Baseline slot missing");
-        Require(Reference<MonoBehaviour>(fields,"proposedAlgorithmBehaviour") is IThrowAlgorithm,"Proposed slot missing");
+        var liveBaseline = Reference<XriBaselineThrowAlgorithm>(fields,"baselineAlgorithmBehaviour");
+        var liveB = Reference<ProposedBThrowAlgorithm>(fields,"proposedAlgorithmBehaviour");
+        Require(liveB.BaselinePolicy == liveBaseline && !liveB.HasStateGenerator, "Live B must share Baseline PoR and have empty State");
+        string releaseSettings = ReleaseSettings(liveBaseline);
         string physics=BallPhysics(ball);
         string floor=EnvironmentPhysics(capture,"Plane"),cube=EnvironmentPhysics(capture,"Cube");
         var trial=UnityEngine.Object.FindFirstObjectByType<ThrowTrialManager>();
@@ -38,15 +40,20 @@ public static class FrameworkIntegrationChecks
         CheckMissingScripts(evaluation);
         var manager=UnityEngine.Object.FindFirstObjectByType<ThrowEvaluationManager>();
         Require(manager!=null && manager.proposedAlgorithm is IThrowAlgorithm,"Evaluation entry missing");
-        var selected=new SerializedObject(manager.proposedAlgorithm);
-        Require(Reference<ThrowBall>(selected,"ball")==manager.ball
-            && Reference<ThrowMotionHistory>(selected,"motionHistory")==manager.history,"C-prime context points to another Ball/History");
-        Reference<ProposedReleasePointModel>(selected,"releaseModel");
-        Reference<ProposedVelocityModel>(selected,"velocityModel");
+        var selected = manager.proposedAlgorithm as ProposedBThrowAlgorithm;
+        Require(selected != null && selected.BaselinePolicy != null && !selected.HasStateGenerator, "B empty state / baseline PoR slot missing");
+        Require(ReleaseSettings(selected.BaselinePolicy) == releaseSettings, "Live / Evaluation PoR settings differ");
         Require(BallPhysics(manager.ball)==physics,"Capture/Evaluation Ball physics differ");
         Require(EnvironmentPhysics(evaluation,"Plane")==floor && EnvironmentPhysics(evaluation,"Cube")==cube,
             "Capture/Evaluation collision environments differ");
-        Debug.Log("[Framework Integration] PASS: managed ThrowController/Grab Policy/IThrowAlgorithm graph, recorder links, no missing scripts, C-prime context, identical Ball/Floor/Cube physics. Scene files and thresholds unchanged.");
+        Debug.Log("[Framework Integration] PASS: managed ThrowController/Grab Policy/IThrowAlgorithm graph, recorder links, no missing scripts, B baseline PoR, identical Ball/Floor/Cube physics. Scene files and thresholds unchanged.");
+    }
+
+    private static string ReleaseSettings(XriBaselineThrowAlgorithm policy)
+    {
+        var settings = new SerializedObject(policy);
+        Require(settings.FindProperty("releaseRule").enumValueIndex == (int)BaselineReleaseRule.GripReleased, "Expected Grip-only PoR");
+        return settings.FindProperty("releaseRule").enumValueIndex + ":" + settings.FindProperty("gripReleaseThreshold").floatValue.ToString("R",CultureInfo.InvariantCulture);
     }
 
     private static T Reference<T>(SerializedObject owner,string field) where T:UnityEngine.Object

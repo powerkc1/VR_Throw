@@ -1,0 +1,103 @@
+{
+  "items": [
+    {
+      "session": "2026-11-04_23-56-45",
+      "index": 52,
+      "mask": 2,
+      "ms": -55.20469300245168,
+      "expected": 0.41437068581581116,
+      "rule": "vertical",
+      "file": "viewport_0_0.png"
+    },
+    {
+      "session": "2026-11-04_23-56-45",
+      "index": 41,
+      "mask": 2,
+      "ms": -81.99365399923408,
+      "expected": 0.6222732067108154,
+      "rule": "vertical",
+      "file": "viewport_0_1.png"
+    },
+    {
+      "session": "2026-11-07_22-58-21",
+      "index": 30,
+      "mask": 2,
+      "ms": -82.03802899998891,
+      "expected": 2.2842507362365723,
+      "rule": "vertical",
+      "file": "viewport_1_0.png"
+    },
+    {
+      "session": "2026-11-07_22-58-21",
+      "index": 7,
+      "mask": 2,
+      "ms": -96.41438499997435,
+      "expected": 3.609037399291992,
+      "rule": "vertical",
+      "file": "viewport_1_1.png"
+    },
+    {
+      "session": "2026-11-07_23-26-10",
+      "index": 52,
+      "mask": 2,
+      "ms": -96.10204099999464,
+      "expected": 0.12667244672775269,
+      "rule": "vertical",
+      "file": "viewport_2_0.png"
+    },
+    {
+      "session": "2026-11-07_23-26-10",
+      "index": 30,
+      "mask": 2,
+      "ms": -110.22850100016512,
+      "expected": 1.6745831966400146,
+      "rule": "vertical",
+      "file": "viewport_2_1.png"
+    },
+    {
+      "session": "2026-11-07_23-26-10",
+      "index": 7,
+      "mask": 2,
+      "ms": -96.94151999997302,
+      "expected": 3.193284273147583,
+      "rule": "vertical",
+      "file": "viewport_2_2.png"
+    },
+    {
+      "session": "2026-11-07_23-26-10",
+      "index": 7,
+      "mask": 2,
+      "ms": -110.33032399996046,
+      "expected": 4.712067127227783,
+      "rule": "fixed:-110",
+      "file": "viewport_2_fixed.png"
+    },
+    {
+      "session": "2026-11-07_23-26-10",
+      "index": 7,
+      "mask": 2,
+      "ms": -82.6620919999641,
+      "expected": 1.5571167469024658,
+      "rule": "neighbor:1|vertical",
+      "file": "viewport_sensitivity_0.png"
+    },
+    {
+      "session": "2026-11-07_23-26-10",
+      "index": 50,
+      "mask": 2,
+      "ms": -96.41162399998393,
+      "expected": 0.28434741497039795,
+      "rule": "vertical",
+      "file": "viewport_sensitivity_1.png"
+    },
+    {
+      "session": "2026-11-07_23-26-10",
+      "index": 50,
+      "mask": 2,
+      "ms": -82.32724799995594,
+      "expected": 0.9721980094909668,
+      "rule": "neighbor:1|vertical",
+      "file": "viewport_sensitivity_2.png"
+    }
+  ]
+}

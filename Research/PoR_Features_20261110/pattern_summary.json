@@ -1,0 +1,54 @@
+[
+  {
+    "mask": 1,
+    "oracle_mean": 0.7199210186799367,
+    "release_std_ms": 26.80110081720816,
+    "peak_std_ms": 32.00738610764212,
+    "median_good_span_ms": 0.0,
+    "median_contiguous_good_ms": 0.0,
+    "speed_fraction_median": 0.7613745701533214,
+    "speed_fraction_iqr": [
+      0.7149534001762607,
+      0.8189311365046823
+    ]
+  },
+  {
+    "mask": 2,
+    "oracle_mean": 0.6256915768608451,
+    "release_std_ms": 52.92642930456479,
+    "peak_std_ms": 53.37685777493502,
+    "median_good_span_ms": 110.72490699734772,
+    "median_contiguous_good_ms": 27.577111999562476,
+    "speed_fraction_median": 0.26158651615414424,
+    "speed_fraction_iqr": [
+      0.1736566569376467,
+      0.43737431541245697
+    ]
+  },
+  {
+    "mask": 4,
+    "oracle_mean": 0.7589811500161886,
+    "release_std_ms": 71.16652922993325,
+    "peak_std_ms": 71.59971944105297,
+    "median_good_span_ms": 12.607475502591114,
+    "median_contiguous_good_ms": 0.0,
+    "speed_fraction_median": 0.7498239098187611,
+    "speed_fraction_iqr": [
+      0.5260695626316141,
+      0.8938423205875294
+    ]
+  },
+  {
+    "mask": 7,
+    "oracle_mean": 1.0256526671350001,
+    "release_std_ms": 17.57945840525008,
+    "peak_std_ms": 19.14022697050635,
+    "median_good_span_ms": 0.0,
+    "median_contiguous_good_ms": 0.0,
+    "speed_fraction_median": 0.7401324584192156,
+    "speed_fraction_iqr": [
+      0.6848151854348514,
+      0.8181245275635679
+    ]
+  }
+]

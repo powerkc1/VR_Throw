@@ -1,0 +1,81 @@
+{
+  "configs": [
+    {
+      "id": "fidelity",
+      "kind": "fidelity",
+      "mask": 7,
+      "ms": 0,
+      "position": false
+    },
+    {
+      "id": "point_m2_-140",
+      "kind": "point",
+      "mask": 2,
+      "ms": -140,
+      "position": false
+    },
+    {
+      "id": "point_m2_-110",
+      "kind": "point",
+      "mask": 2,
+      "ms": -110,
+      "position": false
+    },
+    {
+      "id": "point_m2_-80",
+      "kind": "point",
+      "mask": 2,
+      "ms": -80,
+      "position": false
+    },
+    {
+      "id": "interval_-110_40_uniform",
+      "kind": "interval",
+      "mask": 2,
+      "ms": -110,
+      "width": 40,
+      "weights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "position": false
+    },
+    {
+      "id": "interval_-110_40_recent",
+      "kind": "interval",
+      "mask": 2,
+      "ms": -110,
+      "width": 40,
+      "weights": [
+        0.2,
+        0.5,
+        0.8,
+        1
+      ],
+      "position": false
+    },
+    {
+      "id": "control_m1_-60",
+      "kind": "point",
+      "mask": 1,
+      "ms": -60,
+      "position": false
+    },
+    {
+      "id": "control_m4_-60",
+      "kind": "point",
+      "mask": 4,
+      "ms": -60,
+      "position": false
+    },
+    {
+      "id": "peak_m2",
+      "kind": "peak",
+      "mask": 2,
+      "ms": 0,
+      "position": false
+    }
+  ]
+}

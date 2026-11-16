@@ -53,21 +53,33 @@ public class BallCsvLoader : MonoBehaviour
         // Baseline is optional and resolved by exact ID; unrelated files never
         // become algorithm input or prevent Controller-only execution.
         string ballPath = Path.Combine(folder, id + "_ball.csv");
-        if (new DirectoryInfo(folder).Name != id)
-            throw new InvalidDataException($"Attempt 폴더 이름과 CSV의 Trial/Attempt ID가 일치하지 않습니다. 폴더={folder}, 파일 ID={id}");
-        var match = Regex.Match(id, @"^(?<session>.+)_trial_(?<trial>\d+)_attempt_(?<attempt>\d+)$");
-        if (!match.Success || !int.TryParse(match.Groups["trial"].Value, out int trial)
-            || !int.TryParse(match.Groups["attempt"].Value, out int attempt))
-            throw new InvalidDataException("파일 ID는 <session>_trial_NNN_attempt_NNN 형식이어야 합니다.");
         string metadataPath = Path.Combine(folder, "trial_metadata.json");
         if (!File.Exists(metadataPath)) throw new FileNotFoundException("trial_metadata.json이 없습니다.", metadataPath);
         string json = File.ReadAllText(metadataPath);
         EvaluationTrialMetadata metadata;
         try { metadata = JsonUtility.FromJson<EvaluationTrialMetadata>(json); }
         catch (ArgumentException e) { throw new InvalidDataException("metadata JSON을 읽을 수 없습니다.", e); }
-        if (metadata == null || metadata.sessionId != match.Groups["session"].Value
-            || metadata.iteration != trial || metadata.attempt != attempt || trial < 1 || attempt < 1)
-            throw new InvalidDataException("metadata의 sessionId/iteration/attempt와 파일 ID가 일치하지 않습니다.");
+        if (metadata == null) throw new InvalidDataException("metadata가 비어 있습니다.");
+        if (metadata.layoutVersion == 2)
+        {
+            var match = Regex.Match(id, @"^(?<session>.+)_attempt_(?<attempt>\d+)$");
+            if (!match.Success || !int.TryParse(match.Groups["attempt"].Value, out int attempt)
+                || attempt < 0 || metadata.attempt != attempt || metadata.iteration < 1
+                || metadata.sessionId != match.Groups["session"].Value || metadata.trialId != id
+                || new DirectoryInfo(folder).Name != "attempt_" + match.Groups["attempt"].Value)
+                throw new InvalidDataException("layoutVersion 2의 폴더/CSV/trialId/sessionId/attempt 대응이 일치하지 않습니다.");
+        }
+        else if (metadata.layoutVersion == 0 || metadata.layoutVersion == 1)
+        {
+            var match = Regex.Match(id, @"^(?<session>.+)_trial_(?<trial>\d+)_attempt_(?<attempt>\d+)$");
+            if (new DirectoryInfo(folder).Name != id || !match.Success
+                || !int.TryParse(match.Groups["trial"].Value, out int trial)
+                || !int.TryParse(match.Groups["attempt"].Value, out int attempt)
+                || metadata.sessionId != match.Groups["session"].Value || metadata.iteration != trial
+                || metadata.attempt != attempt || trial < 1 || attempt < 1)
+                throw new InvalidDataException("기존 형식의 폴더/CSV/sessionId/iteration/attempt 대응이 일치하지 않습니다.");
+        }
+        else throw new InvalidDataException("지원하지 않는 metadata layoutVersion입니다.");
         if (metadata.throwMode != "Baseline")
             throw new InvalidDataException("Baseline 결과를 로드하려면 metadata.throwMode가 Baseline이어야 합니다.");
         if (string.IsNullOrWhiteSpace(metadata.outcome)
@@ -75,6 +87,38 @@ public class BallCsvLoader : MonoBehaviour
             throw new InvalidDataException("metadata의 outcome 또는 timestampUtc가 유효하지 않습니다.");
         // referenceSource is provenance only. Never open it or require it to exist here.
         return new EvaluationAttemptInput(folder, id, controllers[0], ballPath, metadataPath, json, metadata);
+    }
+
+    // Portable local candidates only: the Android provenance path is never required.
+    // A filename match is insufficient; the recorded content hash is authoritative.
+    public string FindReference(EvaluationAttemptInput input)
+    {
+        string expected = input.Metadata.referenceSha256;
+        if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(input.Metadata.referenceSource)) return null;
+        string name = Path.GetFileName(input.Metadata.referenceSource.Replace('\\', '/'));
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        string folder = input.FolderPath;
+        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int depth=0; depth<3 && folder!=null; depth++, folder=Directory.GetParent(folder)?.FullName)
+        {
+            candidates.Add(Path.Combine(folder,name));
+            candidates.Add(Path.Combine(folder,"Reference",name));
+        }
+        candidates.Add(Path.Combine(Application.persistentDataPath,name));
+        foreach (string path in candidates)
+        {
+            try
+            {
+                if (!File.Exists(path)) continue;
+                using var stream = File.OpenRead(path);
+                using var hash = SHA256.Create();
+                string actual = BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "");
+                if (string.Equals(actual,expected.Trim(),StringComparison.OrdinalIgnoreCase)) return path;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return null;
     }
 
     public BallTrajectoryData Load(string path)
