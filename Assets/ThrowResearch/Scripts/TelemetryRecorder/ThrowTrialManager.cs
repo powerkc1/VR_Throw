@@ -354,7 +354,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             else
             {
                 currentTrialId = sessionId + $"_attempt_{++attemptIndex:D3}";
-                currentOutputFolder = ThrowCsvStorage.AttemptFolder(sessionId, attemptIndex, validationOutputRoot);
+                currentOutputFolder = ThrowCsvStorage.ScenarioAttemptFolder(sessionId, CurrentBlockIndex + 1, attemptIndex, validationOutputRoot);
             }
             if (Directory.Exists(currentOutputFolder) || File.Exists(currentOutputFolder))
                 throw new IOException("Attempt output already exists: " + currentOutputFolder);
@@ -496,7 +496,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         Debug.LogException(error, this);
     }
     private static bool ValidDuration(float value, bool allowZero = false) => !float.IsNaN(value) && !float.IsInfinity(value) && (allowZero ? value >= 0 : value > 0);
-    [Serializable] private class TrialMetadata { public int layoutVersion = 2; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
+    [Serializable] private class TrialMetadata { public int layoutVersion = 3; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
     [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings; }
     [Serializable] private class SessionScenario { public int totalRepetitions; public SessionBlock[] blocks; }
 }
