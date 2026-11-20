@@ -36,6 +36,18 @@ public static class ThrowCsvStorage
         return Path.Combine(SessionFolder(sessionId, root), "attempt_" + attempt.ToString("D3", CultureInfo.InvariantCulture));
     }
 
+    public static string ScenarioBlockName(int block)
+    {
+        if (block < 1) throw new ArgumentOutOfRangeException(nameof(block));
+        return "block_" + block.ToString("D3", CultureInfo.InvariantCulture);
+    }
+
+    public static string ScenarioAttemptFolder(string sessionId, int block, int attempt, string root = null)
+    {
+        string attemptName = Path.GetFileName(AttemptFolder(sessionId, attempt, root));
+        return Path.Combine(SessionFolder(sessionId, root), ScenarioBlockName(block), attemptName);
+    }
+
     // The manifest reserves a fresh session even if two creators race in the same second.
     public static string CreateSessionFolder(DateTimeOffset startedAt, string root = null, string sessionUid = null)
     {
@@ -71,7 +83,7 @@ public static class ThrowCsvStorage
 
     [Serializable] private class SessionMetadata
     {
-        public int layoutVersion = 2;
+        public int layoutVersion = 3;
         public string sessionId, sessionUid, startedAtLocal, startedAtUtc, utcOffset;
     }
 

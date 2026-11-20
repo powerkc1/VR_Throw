@@ -1101,6 +1101,7 @@ MonoBehaviour:
   replayAdapter: {fileID: 1971731476}
   history: {fileID: 1971731475}
   proposedAlgorithm: {fileID: 1971731483}
+  replayAsXriBaseline: 1
   ball: {fileID: 389998478}
   ballRecorder: {fileID: 389998477}
   visualizer: {fileID: 1971731473}
@@ -1212,6 +1213,7 @@ MonoBehaviour:
   velocitySigma: 0.25
   useAngularVelocity: 0
   offsetMode: 0
+  runtimeVelocityReference: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -50,8 +50,8 @@ public class BallCsvLoader : MonoBehaviour
             throw new InvalidDataException("Attempt 폴더에는 Controller CSV가 하나 있어야 합니다: " + folder);
         string id = Path.GetFileName(controllers[0]);
         id = id.Substring(0, id.Length - "_controller.csv".Length);
-        // Baseline is optional and resolved by exact ID; unrelated files never
-        // become algorithm input or prevent Controller-only execution.
+        // The recorded trajectory is the optional comparison baseline for this
+        // attempt, regardless of the algorithm that produced it.
         string ballPath = Path.Combine(folder, id + "_ball.csv");
         string metadataPath = Path.Combine(folder, "trial_metadata.json");
         if (!File.Exists(metadataPath)) throw new FileNotFoundException("trial_metadata.json이 없습니다.", metadataPath);
@@ -60,8 +60,6 @@ public class BallCsvLoader : MonoBehaviour
         try { metadata = JsonUtility.FromJson<EvaluationTrialMetadata>(json); }
         catch (ArgumentException e) { throw new InvalidDataException("metadata JSON을 읽을 수 없습니다.", e); }
         ValidateAttemptIdentity(folder, id, metadata);
-        if (metadata.throwMode != "Baseline")
-            throw new InvalidDataException("Baseline 결과를 로드하려면 metadata.throwMode가 Baseline이어야 합니다.");
         if (string.IsNullOrWhiteSpace(metadata.outcome)
             || !DateTimeOffset.TryParse(metadata.timestampUtc, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             throw new InvalidDataException("metadata의 outcome 또는 timestampUtc가 유효하지 않습니다.");
@@ -73,13 +71,20 @@ public class BallCsvLoader : MonoBehaviour
     {
         if (metadata == null) throw new InvalidDataException("metadata가 없습니다.");
         var directory = new DirectoryInfo(folder);
-        if (metadata.layoutVersion == 2)
+        if (metadata.layoutVersion == 2 || metadata.layoutVersion == 3)
         {
             string attemptName = "attempt_" + metadata.attempt.ToString("D3", CultureInfo.InvariantCulture);
+            var session = directory.Parent;
+            if (metadata.layoutVersion == 3)
+            {
+                if (metadata.scenarioBlock < 1 || session?.Name != ThrowCsvStorage.ScenarioBlockName(metadata.scenarioBlock))
+                    throw new InvalidDataException("metadata.scenarioBlock과 블록 폴더가 일치하지 않습니다.");
+                session = session.Parent;
+            }
             if (metadata.attempt < 0 || metadata.iteration < 1 || string.IsNullOrWhiteSpace(metadata.sessionId)
-                || directory.Name != attemptName || directory.Parent?.Name != metadata.sessionId
+                || directory.Name != attemptName || session?.Name != metadata.sessionId
                 || id != metadata.sessionId + "_" + attemptName || metadata.trialId != id)
-                throw new InvalidDataException("v2 metadata와 세션 폴더/Attempt 폴더/CSV ID가 일치하지 않습니다.");
+                throw new InvalidDataException("metadata와 세션 폴더/Attempt 폴더/CSV ID가 일치하지 않습니다.");
             return;
         }
         if (metadata.layoutVersion != 0 && metadata.layoutVersion != 1)

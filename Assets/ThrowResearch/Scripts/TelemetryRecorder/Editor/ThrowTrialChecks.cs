@@ -282,7 +282,7 @@ public static class ThrowTrialChecks
                 Require(Directory.GetFiles(output, "*_controller.csv", SearchOption.AllDirectories).Length == attempts && Directory.GetFiles(output, "*_ball.csv", SearchOption.AllDirectories).Length == attempts, "Missing paired trial outputs");
                 string[] sessions = Directory.GetDirectories(Path.Combine(output, "Trials"));
                 Require(sessions.Length == 1, "One session was split into multiple folders");
-                Require(Directory.GetDirectories(sessions[0]).Select(Path.GetFileName).OrderBy(p => p).SequenceEqual(Enumerable.Range(0, attempts).Select(i => $"attempt_{i:D3}")), "Attempts must be nested and zero-based, including timeout retries");
+                Require(Directory.GetDirectories(sessions[0], "attempt_*", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(p => p).SequenceEqual(Enumerable.Range(0, attempts).Select(i => $"attempt_{i:D3}")), "Attempts must be nested and zero-based, including timeout retries");
                 Require(File.Exists(Path.Combine(sessions[0], "session.json")), "Session manifest missing");
                 Require(File.ReadAllText(Path.Combine(sessions[0], "scenario.json")).Contains("\"totalRepetitions\": " + successful), "Scenario snapshot missing");
                 if (SessionState.GetBool(ScenarioChecks, false))
@@ -291,7 +291,7 @@ public static class ThrowTrialChecks
                     int[] iterations = { 1, 1, 1, 1, 2, 1 };
                     for (int i = 0; i < attempts; i++)
                     {
-                        string metadata = File.ReadAllText(Path.Combine(sessions[0], $"attempt_{i:D3}", "trial_metadata.json"));
+                        string metadata = File.ReadAllText(Path.Combine(sessions[0], ThrowCsvStorage.ScenarioBlockName(blocks[i]), $"attempt_{i:D3}", "trial_metadata.json"));
                         Require(metadata.Contains("\"scenarioBlock\": " + blocks[i]) && metadata.Contains("\"blockIteration\": " + iterations[i]), "Wrong block metadata on attempt " + i);
                     }
                     Debug.Log("[Scenario Checks] PASS A x1 -> B x2 -> A x1, timeout retry, native/override detach, immutable schedule, global attempt indexing and per-block metadata.");
@@ -339,9 +339,9 @@ public static class ThrowTrialChecks
         Require(rows.Count(r => r[19] == "1") == (impact ? 1 : 0), "Incorrect impact event count");
         Require(File.ReadAllText(Path.Combine(folder, "trial_metadata.json")).Contains("\"outcome\": \"" + outcome + "\"") && File.ReadAllText(Path.Combine(folder, "trial_metadata.json")).Contains(referenceHash), "Reference/outcome metadata missing");
         int attempt = int.Parse(Path.GetFileName(folder).Substring("attempt_".Length));
-        string session = Directory.GetParent(folder).Name;
+        string session = Directory.GetParent(folder).Parent.Name;
         string metadata = File.ReadAllText(Path.Combine(folder, "trial_metadata.json"));
-        Require(metadata.Contains("\"attempt\": " + attempt) && metadata.Contains("\"sessionId\": \"" + session + "\"") && metadata.Contains("\"layoutVersion\": 2"), "Metadata does not agree with session/attempt directories");
+        Require(metadata.Contains("\"attempt\": " + attempt) && metadata.Contains("\"sessionId\": \"" + session + "\"") && metadata.Contains("\"layoutVersion\": 3"), "Metadata does not agree with session/attempt directories");
     }
     private static void CheckGlyphs()
     {

@@ -45,6 +45,7 @@ public partial class ThrowTrialManager
         if (sessionOutputFolder != null) return;
         sessionOutputFolder = ThrowCsvStorage.CreateSessionFolder(sessionStartedAt, validationOutputRoot, sessionUid);
         sessionId = Path.GetFileName(sessionOutputFolder);
+        if (UsesExternalScenario) scenarioExperiment.Snapshot(sessionOutputFolder);
         ThrowCsvStorage.WriteNew(Path.Combine(sessionOutputFolder, "scenario.json"),
             JsonUtility.ToJson(new SessionScenario { totalRepetitions = TotalRepetitions, blocks = sessionPlan }, true));
     }
@@ -72,6 +73,17 @@ public partial class ThrowTrialManager
         throwController.SetExperimentInteractionEnabled(false);
         throwController.ResetManagedThrow();
         yield return null;
+        if (UsesExternalScenario)
+        {
+            // Calibration still captures the user's peak/release start anchor.
+            // The external block owns its GT-derived reference instead of the
+            // legacy single reference launch.
+            referenceGenerating = false;
+            calibrationPending = false;
+            resetting = false;
+            BeginCooldown("기준 궤적 생성 완료");
+            yield break;
+        }
         try
         {
             if (calibrationSample == null || !calibrationSample.released)
