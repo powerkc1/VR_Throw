@@ -15,7 +15,7 @@ public static class ThrowSessionStorageChecks
         Require(Path.GetFileName(session) == "2026-10-31_19-23-45", "Session name must be readable local date/time");
         string manifest = File.ReadAllText(Path.Combine(session, "session.json"));
         Require(manifest.Contains("2026-10-31T19:23:45") && manifest.Contains("2026-10-31T10:23:45") && manifest.Contains("+09:00"), "Local time, UTC or offset missing");
-        Require(manifest.Contains("\"layoutVersion\": 2") && manifest.Contains("\"sessionUid\":"), "Session identity/schema missing");
+        Require(manifest.Contains("\"layoutVersion\": 3") && manifest.Contains("\"sessionUid\":"), "Session identity/schema missing");
         string second = ThrowCsvStorage.CreateSessionFolder(time, root);
         string third = ThrowCsvStorage.CreateSessionFolder(time, root);
         Require(Path.GetFileName(second) == "2026-10-31_19-23-45_02" && Path.GetFileName(third) == "2026-10-31_19-23-45_03", "Same-second sessions collided");
@@ -23,8 +23,8 @@ public static class ThrowSessionStorageChecks
         string id = Path.GetFileName(session);
         foreach (int attempt in new[] { 0, 1, 9, 10 })
         {
-            string folder = ThrowCsvStorage.AttemptFolder(id, attempt, root);
-            Require(Path.GetDirectoryName(folder) == session && Path.GetFileName(folder) == "attempt_" + attempt.ToString("D3"), "Attempt hierarchy/numbering incorrect");
+            string folder = ThrowCsvStorage.ScenarioAttemptFolder(id, 1, attempt, root);
+            Require(Path.GetDirectoryName(folder) == Path.Combine(session, "block_001") && Path.GetFileName(folder) == "attempt_" + attempt.ToString("D3"), "Attempt hierarchy/numbering incorrect");
             string trial = id + "_attempt_" + attempt.ToString("D3");
             ThrowCsvStorage.WriteNew(Path.Combine(folder, trial + "_controller.csv"), "controller fixture");
             ThrowCsvStorage.WriteNew(Path.Combine(folder, trial + "_ball.csv"), "ball fixture");

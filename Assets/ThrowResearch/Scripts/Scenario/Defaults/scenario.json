@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "physical_5m",
+      "algorithmId": "Physical",
+      "task": "floor",
+      "distanceM": 5,
+      "repetitions": 5,
+      "targetHeightM": 1.5,
+      "targetWidthM": 1.2,
+      "targetSizeM": 1.2,
+      "floorRadiusM": 0.65,
+      "referenceId": "auto",
+      "referenceMode": "fitTarget",
+      "toleranceM": 0.03
+    },
+    {
+      "id": "crossing_5m",
+      "algorithmId": "PoRCrossing",
+      "task": "wall",
+      "distanceM": 5,
+      "repetitions": 5,
+      "targetHeightM": 1.5,
+      "targetWidthM": 1.2,
+      "targetSizeM": 1.2,
+      "floorRadiusM": 0.65,
+      "referenceId": "auto",
+      "referenceMode": "fitTarget",
+      "toleranceM": 0.03
+    },
+    {
+      "id": "grip_10m",
+      "algorithmId": "GripWeighted",
+      "task": "floor",
+      "distanceM": 10,
+      "repetitions": 5,
+      "targetHeightM": 1.5,
+      "targetWidthM": 1.2,
+      "targetSizeM": 1.2,
+      "floorRadiusM": 0.65,
+      "referenceId": "auto",
+      "referenceMode": "fitTarget",
+      "toleranceM": 0.03
+    },
+    {
+      "id": "dynamic_10m",
+      "algorithmId": "DynamicPoR",
+      "task": "wall",
+      "distanceM": 10,
+      "repetitions": 5,
+      "targetHeightM": 1.5,
+      "targetWidthM": 1.2,
+      "targetSizeM": 1.2,
+      "floorRadiusM": 0.65,
+      "referenceId": "auto",
+      "referenceMode": "fitTarget",
+      "toleranceM": 0.03
+    },
+    {
+      "id": "physic_15m",
+      "algorithmId": "PhysicPoR",
+      "task": "wall",
+      "distanceM": 15,
+      "repetitions": 5,
+      "targetHeightM": 1.5,
+      "targetWidthM": 1.2,
+      "targetSizeM": 1.2,
+      "floorRadiusM": 0.65,
+      "referenceId": "auto",
+      "referenceMode": "fitTarget",
+      "toleranceM": 0.03
+    }
+  ]
+}

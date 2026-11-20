@@ -10525,8 +10525,10 @@ MonoBehaviour:
   handLineWidth: 0.008
   handPointSize: 0.0175
   handLineColor: {r: 1, g: 1, b: 1, a: 1}
-  releasedColor: {r: 0, g: 0, b: 1, a: 1}
-  pressedColor: {r: 1, g: 0, b: 0, a: 1}
+  bothReleasedColor: {r: 1, g: 1, b: 1, a: 1}
+  gripOnlyColor: {r: 0, g: 0, b: 1, a: 1}
+  triggerOnlyColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  bothPressedColor: {r: 1, g: 0, b: 0, a: 1}
   headLineWidth: 0.005
   headLineColor: {r: 0.9810977, g: 0, b: 1, a: 1}
   headPointSize: 0.0175
@@ -10541,6 +10543,7 @@ MonoBehaviour:
   arrowLength: 0.18
   arrowHeadLength: 0.045
   arrowHeadWidth: 0.035
+  inputVisualizationMode: 0
   drawArmIK: 1
   armIKInterval: 5
   armIKColor: {r: 0.11361098, g: 1, b: 0, a: 1}
@@ -10575,7 +10578,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CsvThrowLoader
   loadLatest: 0
-  specificFilePath: 20260921_034452_228_throw_001.csv
+  specificFilePath: "C:\\Users\\power\\Desktop\\KHU\\3-2\\\uCEA1\\10\uC8FC\uCC28\\jiin\\2026-11-07_22-58-21\\attempt_015\\2026-11-07_22-58-21_attempt_015_controller.csv"
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

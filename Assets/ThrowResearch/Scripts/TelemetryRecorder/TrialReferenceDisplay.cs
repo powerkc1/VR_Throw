@@ -11,6 +11,21 @@ public class TrialReferenceDisplay : MonoBehaviour
     [SerializeField, Min(0f)] private float groundOffset = 0.012f;
     [SerializeField] private LayerMask groundLayers = 1 << 3;
     public Vector3 DisplayGroundPoint { get; private set; }
+    public Material TrajectoryMaterial => trajectory.sharedMaterial;
+
+    public void ShowScenario(CaptureReferenceTrajectory reference, ThrowTaskTarget task)
+    {
+        trajectory.positionCount = reference.Positions.Count;
+        for (int i = 0; i < reference.Positions.Count; i++) trajectory.SetPosition(i, reference.Positions[i]);
+        impactColumn.gameObject.SetActive(task.Block.task == "floor");
+        impactArea.gameObject.SetActive(task.Block.task == "floor");
+        if (task.Block.task == "floor")
+        {
+            ShowTarget(task.Center);
+            impactArea.localScale = new Vector3(task.Block.floorRadiusM * 2, 1, task.Block.floorRadiusM * 2);
+        }
+        gameObject.SetActive(true);
+    }
 
     public void Show(CaptureReferenceTrajectory reference)
     {
@@ -27,6 +42,8 @@ public class TrialReferenceDisplay : MonoBehaviour
 
     public void ShowTarget(Vector3 target)
     {
+        impactColumn.gameObject.SetActive(true);
+        impactArea.gameObject.SetActive(true);
         // Ground only the decorative markers. CSV trajectory and measured impact are never rewritten.
         Physics.SyncTransforms();
         Vector3 floorPoint = target;

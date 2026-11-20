@@ -220,14 +220,15 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         try
         {
             if (!ValidDuration(nextTrialDelay, true) || !ValidDuration(maxFlightSeconds) || !ValidDuration(maxRecordingHeldSeconds)) throw new ArgumentException("Invalid session configuration.");
+            if (UsesExternalScenario) scenarioExperiment.BeginSession();
             SnapshotScenario();
             calibrationPending = calibrateBeforeScenario;
             calibrationAttemptIndex = -1;
             calibrationSample = null;
             ValidateCalibration();
-            Reference = calibrationPending ? null : LoadReference();
+            Reference = calibrationPending || UsesExternalScenario ? null : LoadReference();
             if (calibrationPending) referenceDisplay.ShowTargetOnly(calibrationTarget);
-            else referenceDisplay.Show(Reference);
+            else if (!UsesExternalScenario) referenceDisplay.Show(Reference);
             ShowParticipantArea();
             sessionStartedAt = DateTimeOffset.Now;
             sessionUid = Guid.NewGuid().ToString("N");
@@ -238,13 +239,13 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             CompletedInBlock = 0;
             attemptIndex = -1;
             StartCoroutine(PrepareIteration());
-            Debug.Log(calibrationPending ? "[Trial Session] Waiting for calibration throw." : "[Trial Session] Reference fixed: " + Reference.Source + " | SHA256 " + Reference.Sha256, this);
+            Debug.Log(calibrationPending ? "[Trial Session] Waiting for calibration throw." : "[Trial Session] Scenario ready.", this);
         }
         catch (Exception error) { Fail(error); }
     }
     private void SnapshotScenario()
     {
-        var blocks = scenario.Count == 0
+        var blocks = UsesExternalScenario ? scenarioExperiment.AlgorithmBlocks() : scenario.Count == 0
             ? new[] { new ThrowScenarioBlock { algorithm = throwController.ActiveAlgorithmBehaviour, repetitions = repetitionCount } }
             : scenario.ToArray();
         var plan = new SessionBlock[blocks.Length];
@@ -333,6 +334,8 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             CurrentBlockIndex++;
             CompletedInBlock = 0;
         }
+        try { PrepareScenarioReference(); }
+        catch (Exception error) { resetting = false; Fail(error); yield break; }
         throwController.SetScenarioAlgorithm(calibrationPending ? throwController.BaselineAlgorithmBehaviour : sessionAlgorithms[CurrentBlockIndex]);
         RestoreBallColor();
         resetting = false;
@@ -354,7 +357,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             else
             {
                 currentTrialId = sessionId + $"_attempt_{++attemptIndex:D3}";
-                currentOutputFolder = ThrowCsvStorage.AttemptFolder(sessionId, attemptIndex, validationOutputRoot);
+                currentOutputFolder = ThrowCsvStorage.ScenarioAttemptFolder(sessionId, CurrentBlockIndex + 1, attemptIndex, validationOutputRoot);
             }
             if (Directory.Exists(currentOutputFolder) || File.Exists(currentOutputFolder))
                 throw new IOException("Attempt output already exists: " + currentOutputFolder);
@@ -389,13 +392,14 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         if (calibrationPending) calibrationSample.Release(controllerRecorder.ControllerTransform.position, Time.realtimeSinceStartupAsDouble);
         phaseStarted = Time.realtimeSinceStartupAsDouble;
         SetBallColor(flightColor);
-        SetStage(ThrowTrialStage.InFlight, FlightInstruction, flightColor);
+        SetStage(ThrowTrialStage.InFlight, CurrentFlightInstruction, flightColor);
         throwController.SetExperimentInteractionEnabled(false);
     }
     public void NotifyBallImpact()
     {
         if (trialActive && Stage == ThrowTrialStage.InFlight)
         {
+            if (UsesExternalScenario && !calibrationPending) scenarioExperiment.RecordImpact(ballRecorder.GetTrajectory());
             bool validArea = !attemptLeftArea && IsParticipantInArea;
             FinishAttempt(validArea ? "impact" : "out_of_bounds", validArea, validArea ? "기록 저장 완료" : AreaRetryInstruction);
         }
@@ -466,6 +470,15 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         var metadata = new TrialMetadata { sessionId = sessionId, sessionUid = sessionUid, trialId = currentTrialId, iteration = CurrentIteration, attempt = attemptIndex, referenceSource = Reference.Source, referenceSha256 = Reference.Sha256, throwMode = throwController.Mode.ToString(), outcome = outcome, timestampUtc = DateTime.UtcNow.ToString("O"),
             scenarioBlock = CurrentBlockIndex + 1, blockIteration = CompletedInBlock + 1, blockRepetitions = block.repetitions,
             algorithmType = block.algorithmType, algorithmObject = block.algorithmObject };
+        if (UsesExternalScenario)
+        {
+            var task = scenarioExperiment.Config.blocks[CurrentBlockIndex];
+            metadata.algorithmId = task.algorithmId;
+            metadata.taskType = task.task;
+            metadata.distanceM = task.distanceM;
+            metadata.referenceId = scenarioExperiment.ReferenceMetadata.source.id;
+            scenarioExperiment.SaveTask(currentOutputFolder, outcome);
+        }
         ThrowCsvStorage.WriteNew(Path.Combine(currentOutputFolder, "trial_metadata.json"), JsonUtility.ToJson(metadata, true));
         LastTrialId = currentTrialId;
         LastOutputFolder = currentOutputFolder;
@@ -477,7 +490,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         throwController.SetExperimentInteractionEnabled(false);
         SetStage(ThrowTrialStage.Cooldown, reason, Color.white);
     }
-    private string Progress() => calibrationPending ? "테스트 투척\n\n" : $"({CurrentBlockIndex + 1} / {BlockCount}) 시행 {Mathf.Min(CompletedInBlock + 1, CurrentBlockRepetitions)} / {CurrentBlockRepetitions}\n\n";
+    private string Progress() => calibrationPending ? "테스트 투척\n\n" : ScenarioLabel() + $"({CurrentBlockIndex + 1} / {BlockCount}) 시행 {Mathf.Min(CompletedInBlock + 1, CurrentBlockRepetitions)} / {CurrentBlockRepetitions}\n\n";
     private void SetStage(ThrowTrialStage stage, string message, Color color) { Stage = stage; guidance?.SetMessage(Progress() + message, color); }
     private void SetBallColor(Color color)
     {
@@ -496,7 +509,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         Debug.LogException(error, this);
     }
     private static bool ValidDuration(float value, bool allowZero = false) => !float.IsNaN(value) && !float.IsInfinity(value) && (allowZero ? value >= 0 : value > 0);
-    [Serializable] private class TrialMetadata { public int layoutVersion = 2; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
+    [Serializable] private class TrialMetadata { public string algorithmId, taskType, referenceId; public float distanceM; public int layoutVersion = 3; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
     [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings; }
     [Serializable] private class SessionScenario { public int totalRepetitions; public SessionBlock[] blocks; }
 }

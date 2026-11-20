@@ -4,7 +4,7 @@ using System;
 public sealed class EvaluationTrialMetadata
 {
     public string sessionId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc;
-    public int iteration, attempt;
+    public int iteration, attempt, scenarioBlock;
     public int layoutVersion;
     public string trialId;
 }

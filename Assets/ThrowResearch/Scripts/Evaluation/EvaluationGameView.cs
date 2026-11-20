@@ -235,8 +235,20 @@ public sealed class EvaluationGameView : MonoBehaviour
         string selection=group.ShowingAll?"전체 보기":group.SelectedIndex>=0?group.Attempts[group.SelectedIndex].Label:"Attempt 선택";
         if(GUI.Button(AttemptSelectorRect(Screen.width,Screen.height),selection+(attemptMenuOpen?"  ▴":"  ▾"),button))
         { attemptMenuOpen=!attemptMenuOpen; ReleasePathFocus(); }
-        ShadowLabel(new Rect(path.x,buttons[3].y,ControlsRect(Screen.width,Screen.height).xMax-path.x,34*s),
-            group.Loading?$"{group.ProcessingIndex}/{group.Attempts.Count} Attempt 처리 중…":selection,text,new Color(0.75f,0.78f,0.82f));
+        var targetRect = new Rect(path.x, buttons[3].y, ControlsRect(Screen.width,Screen.height).xMax-path.x, 34*s);
+        if (group.Loading)
+            ShadowLabel(targetRect, $"{group.ProcessingIndex}/{group.Attempts.Count} Attempt 처리 중…",
+                text, new Color(0.75f,0.78f,0.82f));
+        else
+        {
+            GUI.enabled = !Busy;
+            string target = manager.replayAsXriBaseline ? "계산: XRI Baseline" : "계산: Proposed Algorithm";
+            if (GUI.Button(targetRect, target, button))
+            {
+                manager.replayAsXriBaseline = !manager.replayAsXriBaseline;
+                if (group.Attempts.Count > 0) Load();
+            }
+        }
         DrawReferenceSwitch(buttons[0], text, s);
         GUI.enabled = !Busy;
         Rect referencePath = PathRect(Screen.width, Screen.height, true);
@@ -325,7 +337,8 @@ public sealed class EvaluationGameView : MonoBehaviour
             GUI.DrawTexture(new Rect(area.x, y + 5 * s, 17 * s, 17 * s), disc);
             GUI.DrawTexture(new Rect(area.x + 26 * s, y + 12 * s, 36 * s, 2 * s), Texture2D.whiteTexture);
             GUI.color = original;
-            ShadowLabel(new Rect(area.x + 72 * s, y, 90 * s, 28 * s), category, text, new Color(1,1,1,opacity));
+            string label = manager.replayAsXriBaseline && i < 2 ? (i == 0 ? "Recorded" : "XRI Replay") : category;
+            ShadowLabel(new Rect(area.x + 72 * s, y, 90 * s, 28 * s), label, text, new Color(1,1,1,opacity));
         }
     }
 
@@ -362,8 +375,8 @@ public sealed class EvaluationGameView : MonoBehaviour
             GUI.DrawTexture(new Rect(px,y+9*s,9*s,9*s),disc); GUI.color=previous;
             Label(px+14*s,y,cell-14*s,name,Color.white);
         }
-        Header(x+labelWidth,"Baseline",manager.visualizer.baselineColor);
-        Header(x+labelWidth+cell,"Proposed",manager.visualizer.proposedColor);
+        Header(x+labelWidth,manager.replayAsXriBaseline ? "Recorded" : "Baseline",manager.visualizer.baselineColor);
+        Header(x+labelWidth+cell,manager.replayAsXriBaseline ? "XRI Replay" : "Proposed",manager.visualizer.proposedColor);
         var precision=manager.AttemptGroup.Precision;
         string[] names={result.IsGroupMean?"Mean Trajectory RMSE":"Trajectory RMSE",result.IsGroupMean?"Mean Impact Error":"Impact Error","Precision (RMS Radius)"};
         double?[] baseline={result.Baseline.Rmse,result.Baseline.ImpactError,precision.Baseline.RmsRadius};
