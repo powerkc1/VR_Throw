@@ -29,6 +29,7 @@ public class BallTelemetryRecorder : MonoBehaviour
     private bool isRecording;
     private bool isHeld;
     private bool hasBeenReleased;
+    private bool impactRecorded;
 
     private bool releaseEventPending;
 
@@ -41,6 +42,9 @@ public class BallTelemetryRecorder : MonoBehaviour
     private double replayTime, replayFixedTime;
     private int replayFrame;
     private string replayOutputDirectory;
+    private string referenceOutputDirectory;
+    private bool referenceRecording;
+    private string captureOutputDirectory;
     public bool IsRecording => isRecording;
     public string LastSavedPath { get; private set; }
 
@@ -144,8 +148,12 @@ public class BallTelemetryRecorder : MonoBehaviour
     // Trial Lifecycle
     // =====================================================
 
-    public void BeginTrial(string trialId)
+    public void BeginTrial(string trialId, string outputDirectory = null)
     {
+        if (isRecording) throw new InvalidOperationException("Recorder is already active.");
+        referenceRecording = false;
+        referenceOutputDirectory = null;
+        captureOutputDirectory = outputDirectory;
         replayRecording = false;
         LastSavedPath = null;
         replayOutputDirectory = null;
@@ -161,6 +169,7 @@ public class BallTelemetryRecorder : MonoBehaviour
 
         hasBeenReleased = false;
         releaseEventPending = false;
+        impactRecorded = false;
 
         Debug.Log(
             $"[Ball Telemetry] START {trialId}"
@@ -182,6 +191,13 @@ public class BallTelemetryRecorder : MonoBehaviour
             $"[Ball Telemetry] STOP | " +
             $"Samples: {samples.Count}\n{path}"
         );
+    }
+
+    public void BeginReferenceTrial(string referenceId, string outputDirectory = null)
+    {
+        BeginTrial(referenceId);
+        referenceRecording = true;
+        referenceOutputDirectory = outputDirectory ?? ThrowCsvStorage.TrialFolder(referenceId, true);
     }
 
 
@@ -305,7 +321,18 @@ public class BallTelemetryRecorder : MonoBehaviour
     private void OnCollisionEnter(
         Collision collision)
     {
-        if (!isRecording)
+        TryRecordImpact(collision);
+    }
+
+    // If contact began while held, the release can be followed by Stay rather than a new Enter.
+    private void OnCollisionStay(Collision collision)
+    {
+        TryRecordImpact(collision);
+    }
+
+    private void TryRecordImpact(Collision collision)
+    {
+        if (!isRecording || impactRecorded || isHeld || grabInteractable.isSelected)
             return;
 
         // Trial 시작 전부터 바닥 위에 놓여 있을 수 있으므로
@@ -324,6 +351,8 @@ public class BallTelemetryRecorder : MonoBehaviour
             return;
         }
 
+        impactRecorded = true;
+
 
         Vector3 impactPoint =
             collision.contactCount > 0
@@ -333,10 +362,11 @@ public class BallTelemetryRecorder : MonoBehaviour
 
         // 충돌 직후 상태를 마지막 Sample로 강제 기록
         RecordSample(
-            false,
+            releaseEventPending,
             true,
             impactPoint
         );
+        releaseEventPending = false;
 
 
         Debug.Log(
@@ -346,7 +376,7 @@ public class BallTelemetryRecorder : MonoBehaviour
         );
 
 
-        if (!replayRecording && trialManager != null)
+        if (!replayRecording && !referenceRecording && trialManager != null)
         {
             trialManager.NotifyBallImpact();
         }
@@ -356,6 +386,37 @@ public class BallTelemetryRecorder : MonoBehaviour
         }
     }
 
+    // =====================================================
+    // For Trajectory Reference
+    // =====================================================
+
+    public void RecordExternalRelease()
+    {
+        if (!isRecording)
+            throw new InvalidOperationException(
+                "Recorder is not active."
+            );
+
+        if (replayRecording)
+            throw new InvalidOperationException(
+                "Cannot use external release during replay."
+            );
+
+        isHeld = false;
+        hasBeenReleased = true;
+        releaseEventPending = false;
+
+        // 호출 시점의 Rigidbody 상태를
+        // 실제 launch state로 즉시 기록
+        RecordSample(
+            true,
+            false,
+            Vector3.zero
+        );
+
+        Debug.Log("[Ball] External Release");
+    }
+
 
     // =====================================================
     // CSV
@@ -363,13 +424,10 @@ public class BallTelemetryRecorder : MonoBehaviour
 
     private string SaveCsv()
     {
-        string folder =
-            replayRecording && !string.IsNullOrEmpty(replayOutputDirectory)
-            ? replayOutputDirectory
-            : Path.Combine(
-                Application.persistentDataPath,
-                "ThrowTelemetry"
-            );
+        string folder = referenceRecording ? referenceOutputDirectory
+            : replayRecording ? (string.IsNullOrEmpty(replayOutputDirectory)
+                ? Path.Combine(Application.persistentDataPath, "ThrowTelemetry") : replayOutputDirectory)
+            : (captureOutputDirectory ?? ThrowCsvStorage.TrialFolder(currentTrialId));
 
         Directory.CreateDirectory(folder);
 
@@ -444,19 +502,24 @@ public class BallTelemetryRecorder : MonoBehaviour
 
         if (replayRecording)
         {
-            // Replay results become visible only after a complete write. File.Move never
-            // replaces an existing result, including a file created after Manager's check.
-            // Short staging name avoids extending an already-long Trial filename on Windows.
+            // Publish only complete replay results. Move rejects an existing destination,
+            // including one created after the evaluation manager's initial check.
             string temporary = Path.Combine(folder, ".proposed-" + Guid.NewGuid().ToString("N") + ".part");
             try
             {
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) writer.Write(sb.ToString());
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+                {
+                    writer.Write(sb.ToString());
+                }
                 File.Move(temporary, path);
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
         }
-        else File.WriteAllText(path, sb.ToString()); // Preserve Capture's existing behavior.
+        else ThrowCsvStorage.WriteNew(path, sb.ToString());
 
         return path;
     }

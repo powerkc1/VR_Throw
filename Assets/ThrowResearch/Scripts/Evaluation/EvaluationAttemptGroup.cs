@@ -45,14 +45,27 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
         {
             string input = (path ?? "").Trim().Trim('"');
             if (string.IsNullOrWhiteSpace(input)) throw new InvalidDataException("묶음 또는 Attempt 폴더 경로를 입력해 주세요.");
+            int block = 0;
+            int filter = input.LastIndexOf("#block=", StringComparison.OrdinalIgnoreCase);
+            if (filter >= 0)
+            {
+                if (!int.TryParse(input.Substring(filter + 7), out block) || block < 1)
+                    throw new InvalidDataException("블록 번호는 #block=1 형식으로 지정해 주세요.");
+                input = input.Substring(0, filter).TrimEnd();
+            }
             RootPath = Path.GetFullPath(Path.IsPathRooted(input) ? input : Path.Combine(Application.persistentDataPath,"ThrowTelemetry",input));
             if (!Directory.Exists(RootPath)) throw new DirectoryNotFoundException("폴더가 없습니다: " + RootPath);
             bool single = IsAttemptFolder(RootPath);
-            string[] folders = single ? new[] { RootPath } : Directory.GetDirectories(RootPath)
-                .Where(IsAttemptFolder).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            bool session = File.Exists(Path.Combine(RootPath, "session.json"));
+            if (single && block != 0) throw new InvalidDataException("블록 필터에는 세션 폴더를 지정해 주세요.");
+            string[] folders = single ? new[] { RootPath } : DiscoverAttempts(RootPath, session, block, manager.ballLoader);
+            string groupName = new DirectoryInfo(RootPath).Name;
+            if (groupName.StartsWith("block_", StringComparison.Ordinal))
+                groupName = new DirectoryInfo(RootPath).Parent.Name + "_" + groupName;
+            if (block > 0) groupName += "_" + ThrowCsvStorage.ScenarioBlockName(block);
             if (folders.Length == 0) throw new InvalidDataException("Controller CSV가 있는 Attempt 하위 폴더가 없습니다.");
             OutputDirectory = single ? null : Path.Combine(OutputRootOverride ?? Application.persistentDataPath,
-                new DirectoryInfo(RootPath).Name + "_Proposed CSV");
+                groupName + "_Proposed CSV");
             manager.SetGroupOutputDirectory(OutputDirectory);
             foreach (string folder in folders)
                 attempts.Add(new EvaluationGroupAttempt { Folder=folder, Label=ShortLabel(folder), Status="대기" });
@@ -64,6 +77,36 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
             Loading = false; OutputDirectory = null;
             manager.SetGroupOutputDirectory(null);
             manager.ReportGroupNotice(error.Message, EvaluationNoticeKind.Error);
+        }
+    }
+
+    public static string[] DiscoverAttempts(string root, bool session, int block, BallCsvLoader loader)
+    {
+        var children = Directory.GetDirectories(root);
+        bool hasBlocks = children.Any(path => Path.GetFileName(path).StartsWith("block_", StringComparison.Ordinal));
+        IEnumerable<string> candidates = children;
+        if (hasBlocks)
+        {
+            var blocks = children.Where(path => Path.GetFileName(path).StartsWith("block_", StringComparison.Ordinal));
+            if (block > 0) blocks = blocks.Where(path => Path.GetFileName(path) == ThrowCsvStorage.ScenarioBlockName(block));
+            candidates = blocks.SelectMany(Directory.GetDirectories);
+        }
+        else
+        {
+            if (session) candidates = candidates.Where(path => Path.GetFileName(path).StartsWith("attempt_", StringComparison.Ordinal));
+            if (block > 0) candidates = candidates.Where(path => MatchesRecordedBlock(path, block, loader));
+        }
+        return candidates.Where(IsAttemptFolder).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+    }
+
+    private static bool MatchesRecordedBlock(string path, int block, BallCsvLoader loader)
+    {
+        if (!IsAttemptFolder(path)) return false;
+        try { return loader.ResolveAttempt(path).Metadata.scenarioBlock == block; }
+        catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException)
+        {
+            Debug.LogWarning($"[Evaluation] {path}: {error.Message}");
+            return false;
         }
     }
 

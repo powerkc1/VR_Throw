@@ -11,6 +11,29 @@ public class ThrowBall : MonoBehaviour
     private Rigidbody rb;
 
     private XRGrabInteractable grabInteractable;
+    private bool waitingLocked;
+    private RigidbodyConstraints waitingConstraints;
+    private bool waitingGravity;
+    public bool IsWaitingLocked => waitingLocked;
+
+    // Keep the Rigidbody dynamic so XRI can restore a throwable state on detach.
+    public void LockUntilGrabbed()
+    {
+        var body = Rigidbody;
+        if (!waitingLocked) { waitingConstraints = body.constraints; waitingGravity = body.useGravity; }
+        waitingLocked = true;
+        if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+        body.constraints = RigidbodyConstraints.FreezeAll;
+        body.useGravity = false;
+    }
+
+    public void UnlockWaitingBall()
+    {
+        if (!waitingLocked) return;
+        Rigidbody.constraints = waitingConstraints;
+        Rigidbody.useGravity = waitingGravity;
+        waitingLocked = false;
+    }
 
     [Header("Canceled C Throw Return Point")]
     [SerializeField] private Transform cancelReturnAnchor;
@@ -18,15 +41,14 @@ public class ThrowBall : MonoBehaviour
     private Quaternion initialRestRotation;
 
 
-    public Rigidbody Rigidbody =>
-        rb;
+    // Controller OnEnable can run before this ball's Awake during scene loading.
+    public Rigidbody Rigidbody => rb != null ? rb : (rb = GetComponent<Rigidbody>());
 
-    public XRGrabInteractable GrabInteractable =>
-        grabInteractable;
+    public XRGrabInteractable GrabInteractable => grabInteractable != null ? grabInteractable : (grabInteractable = GetComponent<XRGrabInteractable>());
 
     public bool IsHeld =>
-        grabInteractable != null &&
-        grabInteractable.isSelected;
+        GrabInteractable != null &&
+        GrabInteractable.isSelected;
 
 
     private void Awake()
@@ -40,6 +62,8 @@ public class ThrowBall : MonoBehaviour
         initialRestRotation = transform.rotation;
     }
 
+    public void CancelPendingThrow() => StopAllCoroutines();
+
 
     /// <summary>
     /// 우리 시스템이 Grab을 관리하는 동안
@@ -48,7 +72,8 @@ public class ThrowBall : MonoBehaviour
     /// </summary>
     public void PrepareManagedGrab()
     {
-        grabInteractable.throwOnDetach =
+        UnlockWaitingBall();
+        GrabInteractable.throwOnDetach =
             false;
     }
 

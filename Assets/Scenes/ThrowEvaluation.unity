@@ -279,6 +279,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e665104234f8d0149a25ae66edbb33eb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ThrowBall
+  cancelReturnAnchor: {fileID: 0}
 --- !u!114 &389998479
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -416,7 +417,7 @@ Rigidbody:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 389998476}
   serializedVersion: 5
-  m_Mass: 0.2
+  m_Mass: 0.145
   m_LinearDamping: 0
   m_AngularDamping: 0.05
   m_CenterOfMass: {x: 0, y: 0, z: 0}
@@ -434,7 +435,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 0
   m_Constraints: 0
-  m_CollisionDetection: 0
+  m_CollisionDetection: 2
 --- !u!4 &389998481
 Transform:
   m_ObjectHideFlags: 0
@@ -445,7 +446,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: -1.207, y: 1.075, z: -1.376}
-  m_LocalScale: {x: 0.15, y: 0.15, z: 0.15}
+  m_LocalScale: {x: 0.073, y: 0.073, z: 0.073}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 31708434}
@@ -870,10 +871,10 @@ Rigidbody:
     m_Bits: 0
   m_ImplicitCom: 1
   m_ImplicitTensor: 1
-  m_UseGravity: 1
-  m_IsKinematic: 0
+  m_UseGravity: 0
+  m_IsKinematic: 1
   m_Interpolate: 0
-  m_Constraints: 0
+  m_Constraints: 126
   m_CollisionDetection: 0
 --- !u!65 &1613448983
 BoxCollider:
@@ -962,7 +963,7 @@ Transform:
   m_GameObject: {fileID: 1613448981}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1.16158, y: 0.5, z: -1.6506}
+  m_LocalPosition: {x: -1.508, y: 0.5, z: -0.7}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -976,9 +977,10 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 1971731480}
+  - component: {fileID: 1971731483}
   - component: {fileID: 1971731481}
   - component: {fileID: 1971731482}
-  - component: {fileID: 1971731480}
   - component: {fileID: 1971731479}
   - component: {fileID: 1971731478}
   - component: {fileID: 1971731477}
@@ -1056,7 +1058,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ControllerReplayAdapter
   velocitySource: 0
-
 --- !u!114 &1971731477
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1099,16 +1100,19 @@ MonoBehaviour:
   ballLoader: {fileID: 1971731477}
   replayAdapter: {fileID: 1971731476}
   history: {fileID: 1971731475}
-  proposedAlgorithm: {fileID: 1971731474}
+  proposedAlgorithm: {fileID: 1971731483}
+  replayAsXriBaseline: 1
   ball: {fileID: 389998478}
   ballRecorder: {fileID: 389998477}
   visualizer: {fileID: 1971731473}
   evaluationCamera: {fileID: 444936237}
+  viewMode: 0
   userViewFieldOfView: 90
   userViewLookDownDegrees: 12
   physicsEnvironment:
   - {fileID: 1402746707}
   - {fileID: 1613448981}
+  attemptFolderPath: 
   controllerCsvPath: Assets/ThrowResearch/ThrowData/Test/20261005_215221_908_trial_001_controller.csv
   baselineCsvPath: Assets/ThrowResearch/ThrowData/Test/20261005_215221_908_trial_001_ball.csv
   loadBaselineOnStart: 0
@@ -1116,6 +1120,7 @@ MonoBehaviour:
   playbackSpeed: 1
   maxFlightSeconds: 10
   showControls: 1
+  frameIncompleteTrajectory: 0
 --- !u!4 &1971731480
 Transform:
   m_ObjectHideFlags: 0
@@ -1131,17 +1136,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1660057539 &9223372036854775807
-SceneRoots:
-  m_ObjectHideFlags: 0
-  m_Roots:
-  - {fileID: 389998481}
-  - {fileID: 1402746711}
-  - {fileID: 1613448986}
-  - {fileID: 769090452}
-  - {fileID: 1971731480}
-  - {fileID: 444936238}
-
 --- !u!114 &1971731481
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1152,7 +1146,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 358e48b1fd24483286ec3853c6620717, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ProposedReleasePointModel
   fingerDirectionLocal: {x: 0, y: 0, z: 1}
   fingerTravelMeters: 0.07
@@ -1162,7 +1156,6 @@ MonoBehaviour:
   accelerationGain: 0.012
   rotationGain: 0.006
   maxObservationSeconds: 0.4
-
 --- !u!114 &1971731482
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1173,7 +1166,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 74a26e1a76b3486380c0092d91e49a0e, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ProposedVelocityModel
   gripReleaseThreshold: 0.2
   analogLookbackSeconds: 0.15
@@ -1202,3 +1195,32 @@ MonoBehaviour:
   maxSampleDeltaTime: 0.075
   maxAcceptedSegmentSpeed: 30
   minimumWeightedSegments: 2
+--- !u!114 &1971731483
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1971731472}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 72c56af8db394286ac87e005297a8077, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PhysicalThrowAlgorithm
+  gripReleaseThreshold: 0.2
+  windowFrames: 6
+  positionSigma: 0.005
+  velocitySigma: 0.25
+  useAngularVelocity: 0
+  offsetMode: 0
+  runtimeVelocityReference: {fileID: 0}
+--- !u!1660057539 &9223372036854775807
+SceneRoots:
+  m_ObjectHideFlags: 0
+  m_Roots:
+  - {fileID: 389998481}
+  - {fileID: 1402746711}
+  - {fileID: 1613448986}
+  - {fileID: 769090452}
+  - {fileID: 1971731480}
+  - {fileID: 444936238}
