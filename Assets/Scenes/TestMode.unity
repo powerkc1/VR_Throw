@@ -301,6 +301,7 @@ MonoBehaviour:
   recordingColor: {r: 1, g: 0.18, b: 0.08, a: 1}
   flightColor: {r: 0.12, g: 0.8, b: 1, a: 1}
   finishedColor: {r: 0.2, g: 1, b: 0.45, a: 1}
+  scenarioExperiment: {fileID: 1912100005}
 --- !u!4 &348042084
 Transform:
   m_ObjectHideFlags: 0
@@ -2077,14 +2078,8 @@ GameObject:
   m_Component:
   - component: {fileID: 1768256337}
   - component: {fileID: 1768256336}
-  - component: {fileID: 1768256335}
-  - component: {fileID: 1768256334}
-  - component: {fileID: 1768256338}
-  - component: {fileID: 1768256341}
-  - component: {fileID: 1768256340}
-  - component: {fileID: 1768256339}
   m_Layer: 0
-  m_Name: ThrowAlgorithm
+  m_Name: Algorithms
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2096,7 +2091,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1768256333}
+  m_GameObject: {fileID: 1912000000}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c70f3051ef1536c4c8507e924849a093, type: 3}
@@ -2111,7 +2106,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1768256333}
+  m_GameObject: {fileID: 1912000010}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66cd3380c24971e4dbfb8ea2518856eb, type: 3}
@@ -2148,7 +2143,17 @@ Transform:
   m_LocalPosition: {x: -1.21937, y: 1.11668, z: -1.31489}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1912000001}
+  - {fileID: 1912000011}
+  - {fileID: 1912000021}
+  - {fileID: 1912000031}
+  - {fileID: 1900730001}
+  - {fileID: 1900730005}
+  - {fileID: 1900730009}
+  - {fileID: 1900730013}
+  - {fileID: 1900730101}
+  - {fileID: 1900730105}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1768256338
@@ -2157,7 +2162,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1768256333}
+  m_GameObject: {fileID: 1912000020}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 72c56af8db394286ac87e005297a8077, type: 3}
@@ -2176,7 +2181,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1768256333}
+  m_GameObject: {fileID: 1912000030}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 431557a4a828f8d429e180105459b211, type: 3}
@@ -2192,7 +2197,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1768256333}
+  m_GameObject: {fileID: 1912000030}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 74a26e1a76b3486380c0092d91e49a0e, type: 3}
@@ -2231,7 +2236,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1768256333}
+  m_GameObject: {fileID: 1912000030}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 358e48b1fd24483286ec3853c6620717, type: 3}
@@ -2256,7 +2261,7 @@ GameObject:
   - component: {fileID: 1900730001}
   - component: {fileID: 1900730002}
   m_Layer: 0
-  m_Name: PoR - Grip 0.2 Crossing
+  m_Name: PoRCrossing
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2275,7 +2280,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1768256337}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1900730002
 MonoBehaviour:
@@ -2316,7 +2321,7 @@ GameObject:
   - component: {fileID: 1900730005}
   - component: {fileID: 1900730006}
   m_Layer: 0
-  m_Name: PoR - Crossing Interval Midpoint
+  m_Name: PoRMidpoint
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2335,7 +2340,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1768256337}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1900730006
 MonoBehaviour:
@@ -2376,7 +2381,7 @@ GameObject:
   - component: {fileID: 1900730009}
   - component: {fileID: 1900730010}
   m_Layer: 0
-  m_Name: PoR - Grip 0.2 minus 10ms
+  m_Name: PoRLookback10ms
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2395,7 +2400,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1768256337}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1900730010
 MonoBehaviour:
@@ -2437,7 +2442,7 @@ GameObject:
   - component: {fileID: 1900730014}
   - component: {fileID: 1900730015}
   m_Layer: 0
-  m_Name: Grip - Drop Rate x Speed
+  m_Name: GripWeighted
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2456,7 +2461,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1768256337}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1900730014
 MonoBehaviour:
@@ -2535,7 +2540,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1768256337}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1900730102
 MonoBehaviour:
@@ -2593,7 +2598,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1768256337}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1900730106
 MonoBehaviour:
@@ -2620,6 +2625,246 @@ MonoBehaviour:
   useAngularVelocity: 1
   offsetMode: 0
   runtimeVelocityReference: {fileID: 1602566393}
+--- !u!1 &1912000000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1912000001}
+  - component: {fileID: 1768256334}
+  m_Layer: 0
+  m_Name: TestBacktrack
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1912000001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912000000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1768256337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1912000010
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1912000011}
+  - component: {fileID: 1768256335}
+  m_Layer: 0
+  m_Name: XriBaseline
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1912000011
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912000010}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1768256337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1912000020
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1912000021}
+  - component: {fileID: 1768256338}
+  m_Layer: 0
+  m_Name: Physical
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1912000021
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912000020}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1768256337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1912000030
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1912000031}
+  - component: {fileID: 1768256339}
+  - component: {fileID: 1768256340}
+  - component: {fileID: 1768256341}
+  m_Layer: 0
+  m_Name: ProposedC
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1912000031
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912000030}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1768256337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1912100000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1912100001}
+  - component: {fileID: 1912100002}
+  - component: {fileID: 1912100003}
+  - component: {fileID: 1912100004}
+  - component: {fileID: 1912100005}
+  m_Layer: 0
+  m_Name: Scenario
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1912100001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912100000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1912100002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e3d70c1da36e4544b66557007b688e67, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ExperimentAlgorithmRegistry
+  entries:
+  - id: TestBacktrack
+    algorithm: {fileID: 1768256334}
+  - id: XriBaseline
+    algorithm: {fileID: 1768256335}
+  - id: Physical
+    algorithm: {fileID: 1768256338}
+  - id: ProposedC
+    algorithm: {fileID: 1768256339}
+  - id: PoRCrossing
+    algorithm: {fileID: 1900730002}
+  - id: PoRMidpoint
+    algorithm: {fileID: 1900730006}
+  - id: PoRLookback10ms
+    algorithm: {fileID: 1900730010}
+  - id: GripWeighted
+    algorithm: {fileID: 1900730015}
+  - id: DynamicPoR
+    algorithm: {fileID: 1900730102}
+  - id: PhysicPoR
+    algorithm: {fileID: 1900730106}
+--- !u!114 &1912100003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0453811c5c1541979b99709cd37f8d74, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ExperimentScenarioLoader
+  algorithms: {fileID: 1912100002}
+  bundledScenario: {fileID: 4900000, guid: 4895e766f0964aab87a60d2feada5879, type: 3}
+  bundledGtCatalog: {fileID: 4900000, guid: 4bcae285fb4e4ac686fa6989a8d068b3, type: 3}
+--- !u!114 &1912100004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d63ed8c5212b45f9989a3261358c1203, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ThrowTaskTarget
+--- !u!114 &1912100005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c36422d179254057a8754908415557b8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ScenarioExperiment
+  loader: {fileID: 1912100003}
+  target: {fileID: 1912100004}
+  floor: {fileID: 77189357}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -2634,9 +2879,4 @@ SceneRoots:
   - {fileID: 1768256337}
   - {fileID: 1739760994}
   - {fileID: 1723210005}
-  - {fileID: 1900730001}
-  - {fileID: 1900730005}
-  - {fileID: 1900730009}
-  - {fileID: 1900730013}
-  - {fileID: 1900730101}
-  - {fileID: 1900730105}
+  - {fileID: 1912100001}
