@@ -13,7 +13,7 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 using UnityEngine.XR.Interaction.Toolkit.Attachment;
 
-public enum ThrowTrialStage { Loading, WaitingForGrab, WaitingForRecording, RecordingHeld, InFlight, Cooldown, Completed, Error, Stopped, GeneratingReference }
+public enum ThrowTrialStage { Loading, WaitingForGrab, WaitingForRecording, RecordingHeld, InFlight, Cooldown, Completed, Error, Stopped, GeneratingReference, WaitingForStudyContinuation }
 
 public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
 {
@@ -110,11 +110,16 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     {
         colorBlock = new MaterialPropertyBlock();
         recordAction = new InputAction("ArmThrowTrial", InputActionType.Button, "<XRController>{RightHand}/primaryButton");
+        studyContinueAction = new InputAction("ResumeStudyCondition", InputActionType.Button);
+        studyContinueAction.AddBinding("<Keyboard>/enter");
+        studyContinueAction.AddBinding("<XRController>{RightHand}/secondaryButton");
     }
     private void OnEnable()
     {
         recordAction.performed += OnRecordButton;
         recordAction.Enable();
+        studyContinueAction.performed += OnStudyContinue;
+        studyContinueAction.Enable();
         if (initialized) Subscribe();
     }
     private void Start()
@@ -174,6 +179,8 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     {
         recordAction.performed -= OnRecordButton;
         recordAction.Disable();
+        studyContinueAction.performed -= OnStudyContinue;
+        studyContinueAction.Disable();
         if (subscribed && ball != null)
         {
             ball.GrabInteractable.selectEntered.RemoveListener(OnGrabbed);
@@ -203,8 +210,9 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         for (int i = 0; i < attachControllers.Length; i++)
             if (attachControllers[i] != null) attachControllers[i].useManipulationInput = originalManipulation[i];
         throwController?.SetManagedGrabDistance(0f);
-        ball?.UnlockWaitingBall();
+        if (ball != null) ball.UnlockWaitingBall();
         recordAction?.Dispose();
+        studyContinueAction?.Dispose();
         if (filterRegistered && ball != null && ball.GrabInteractable != null) ball.GrabInteractable.selectFilters.Remove(this);
         RestoreBallColor();
     }
@@ -222,7 +230,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             if (!ValidDuration(nextTrialDelay, true) || !ValidDuration(maxFlightSeconds) || !ValidDuration(maxRecordingHeldSeconds)) throw new ArgumentException("Invalid session configuration.");
             if (UsesExternalScenario) scenarioExperiment.BeginSession();
             SnapshotScenario();
-            calibrationPending = calibrateBeforeScenario;
+            calibrationPending = calibrateBeforeScenario && !IsFixedStudy;
             calibrationAttemptIndex = -1;
             calibrationSample = null;
             ValidateCalibration();
@@ -395,11 +403,11 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         SetStage(ThrowTrialStage.InFlight, CurrentFlightInstruction, flightColor);
         throwController.SetExperimentInteractionEnabled(false);
     }
-    public void NotifyBallImpact()
+    public void NotifyBallImpact(Collider surface = null)
     {
         if (trialActive && Stage == ThrowTrialStage.InFlight)
         {
-            if (UsesExternalScenario && !calibrationPending) scenarioExperiment.RecordImpact(ballRecorder.GetTrajectory());
+            if (UsesExternalScenario && !calibrationPending) scenarioExperiment.RecordImpact(ballRecorder.GetTrajectory(), surface);
             bool validArea = !attemptLeftArea && IsParticipantInArea;
             FinishAttempt(validArea ? "impact" : "out_of_bounds", validArea, validArea ? "기록 저장 완료" : AreaRetryInstruction);
         }
@@ -421,7 +429,13 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             if (outside) { guidance.SetMessage(Progress() + AreaInstruction, recordingColor); boundaryMessage = true; }
             else if (boundaryMessage) { boundaryMessage = false; SetStage(Stage, ball.IsHeld ? ArmInstruction : CurrentGrabInstruction, ball.IsHeld ? heldColor : Color.white); }
         }
-        if (Stage == ThrowTrialStage.InFlight && now - phaseStarted >= maxFlightSeconds) FinishAttempt("flight_timeout", false, FlightTimeoutInstruction);
+        if (Stage == ThrowTrialStage.InFlight && now - phaseStarted >= maxFlightSeconds)
+        {
+            if (IsFixedStudy && (attemptLeftArea || !IsParticipantInArea))
+                FinishAttempt("out_of_bounds", false, AreaRetryInstruction);
+            else
+                FinishAttempt("flight_timeout", IsFixedStudy, IsFixedStudy ? "비행 시간 초과. 기록 저장 완료" : FlightTimeoutInstruction);
+        }
         else if (Stage == ThrowTrialStage.RecordingHeld && now - phaseStarted >= maxRecordingHeldSeconds) FinishAttempt("held_timeout", false, HeldTimeoutInstruction);
         else if (Stage == ThrowTrialStage.Cooldown)
         {
@@ -446,9 +460,9 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             {
                 throwController.SetExperimentInteractionEnabled(false);
                 ball.Rigidbody.isKinematic = true;
-                SetStage(ThrowTrialStage.Completed, CompleteInstruction, finishedColor);
+                SetStage(ThrowTrialStage.Completed, IsFixedStudy ? StudyCompletedInstruction : CompleteInstruction, finishedColor);
             }
-            else BeginCooldown(message);
+            else if (!PauseBetweenStudyConditions()) BeginCooldown(message);
         }
         catch (Exception error) { Fail(error); }
     }
@@ -477,6 +491,12 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             metadata.taskType = task.task;
             metadata.distanceM = task.distanceM;
             metadata.referenceId = scenarioExperiment.ReferenceMetadata.source.id;
+            if (task.IsStudy)
+            {
+                metadata.taskId = task.taskId;
+                metadata.conditionIndex = task.conditionIndex;
+                metadata.phase = task.phase;
+            }
             scenarioExperiment.SaveTask(currentOutputFolder, outcome);
         }
         ThrowCsvStorage.WriteNew(Path.Combine(currentOutputFolder, "trial_metadata.json"), JsonUtility.ToJson(metadata, true));
@@ -509,7 +529,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         Debug.LogException(error, this);
     }
     private static bool ValidDuration(float value, bool allowZero = false) => !float.IsNaN(value) && !float.IsInfinity(value) && (allowZero ? value >= 0 : value > 0);
-    [Serializable] private class TrialMetadata { public string algorithmId, taskType, referenceId; public float distanceM; public int layoutVersion = 3; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
+    [Serializable] private class TrialMetadata { public string algorithmId, taskType, referenceId, taskId, phase; public float distanceM; public int layoutVersion = 3; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions, conditionIndex; }
     [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings; }
     [Serializable] private class SessionScenario { public int totalRepetitions; public SessionBlock[] blocks; }
 }

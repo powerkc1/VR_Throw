@@ -343,7 +343,9 @@ public class BallTelemetryRecorder : MonoBehaviour
         int otherLayer =
             collision.gameObject.layer;
 
+        bool recordAllSurfaces = !replayRecording && !referenceRecording && trialManager?.IsFixedStudy == true;
         if (
+            !recordAllSurfaces &&
             (validImpactLayers.value &
              (1 << otherLayer)) == 0
         )
@@ -378,7 +380,7 @@ public class BallTelemetryRecorder : MonoBehaviour
 
         if (!replayRecording && !referenceRecording && trialManager != null)
         {
-            trialManager.NotifyBallImpact();
+            trialManager.NotifyBallImpact(collision.collider);
         }
         else
         {

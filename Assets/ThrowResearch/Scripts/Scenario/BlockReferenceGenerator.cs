@@ -161,8 +161,8 @@ public static class BlockReferenceGenerator
         public Simulation(ThrowBall source, Collider floor, ThrowTaskTarget target)
         {
             var spheres = source.GetComponentsInChildren<SphereCollider>().Where(c => c.enabled && !c.isTrigger).ToArray();
-            if (spheres.Length != 1 || floor is not MeshCollider mesh || mesh.sharedMesh == null)
-                throw new ArgumentException("Reference supports one sphere ball and a MeshCollider floor.");
+            if (spheres.Length != 1 || floor is not (MeshCollider { sharedMesh: not null } or BoxCollider))
+                throw new ArgumentException("Reference supports one sphere ball and a solid mesh or box floor.");
             var sphere = spheres[0];
             Vector3 scale = sphere.transform.lossyScale;
             Radius = sphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
@@ -188,8 +188,20 @@ public static class BlockReferenceGenerator
             var ground = ObjectInScene("Reference floor");
             ground.transform.SetPositionAndRotation(floor.transform.position, floor.transform.rotation);
             ground.transform.localScale = floor.transform.lossyScale;
-            var groundCollider = ground.AddComponent<MeshCollider>();
-            groundCollider.sharedMesh = mesh.sharedMesh;
+            Collider groundCollider;
+            if (floor is BoxCollider sourceBox)
+            {
+                var box = ground.AddComponent<BoxCollider>();
+                box.center = sourceBox.center;
+                box.size = sourceBox.size;
+                groundCollider = box;
+            }
+            else
+            {
+                var mesh = ground.AddComponent<MeshCollider>();
+                mesh.sharedMesh = ((MeshCollider)floor).sharedMesh;
+                groundCollider = mesh;
+            }
             groundCollider.sharedMaterial = floor.sharedMaterial;
             if (target.Block.task == "wall")
             {

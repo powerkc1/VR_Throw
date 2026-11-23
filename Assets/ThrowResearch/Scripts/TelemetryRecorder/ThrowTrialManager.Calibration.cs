@@ -43,7 +43,8 @@ public partial class ThrowTrialManager
     private void EnsureSessionOutput()
     {
         if (sessionOutputFolder != null) return;
-        sessionOutputFolder = ThrowCsvStorage.CreateSessionFolder(sessionStartedAt, validationOutputRoot, sessionUid);
+        sessionOutputFolder = ThrowCsvStorage.CreateSessionFolder(sessionStartedAt, validationOutputRoot, sessionUid,
+            IsFixedStudy ? scenarioExperiment.ParticipantId : null);
         sessionId = Path.GetFileName(sessionOutputFolder);
         if (UsesExternalScenario) scenarioExperiment.Snapshot(sessionOutputFolder);
         ThrowCsvStorage.WriteNew(Path.Combine(sessionOutputFolder, "scenario.json"),

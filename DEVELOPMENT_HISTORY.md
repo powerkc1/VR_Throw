@@ -247,3 +247,12 @@
 - 원 연구의 5·10·15m 조건에서 서로 다른 바닥·벽 Attempt를 하나씩 골랐다. `ThrowEvaluation`에서 두 타겟의 수평 거리를 9.483·15.054·20.776m로 맞추고, 타겟 원 중심을 각 Ref의 첫 접촉점에 맞췄다.
 - 380건의 원본·변환 기록을 대조하고 기존 Unity Rigidbody로 바닥과 벽에서 각각 발사해 760건의 첫 접촉을 기록했다. 공의 측정된 발사 높이와 속도 성분을 유지하고, 손의 Release 부근 전방 이동을 선정에 참고했다. 최종 씬 Play Mode에서 여섯 Ref의 첫 접촉점과 과제 전환 시 카메라 고정을 확인했다.
 - [선별된 Ref CSV와 380건 검사표](Research/TaskReferences/README.md)를 보존한다. TestMode와 Live 시나리오는 이번 범위에서 다루지 않았으며, 참가자의 실제 VR 투척 난이도는 확인하지 않았다.
+
+## 2026-11-24 — A씬 실험 시나리오와 B씬 평가 연결
+
+- A씬(`TestMode.unity`)에 B씬의 [공통 과제·Ref 카탈로그](Assets/ThrowResearch/ThrowData/EvaluationTaskReferences.json)를 연결했다. 바닥과 벽 각각 근·중·원거리 9.483·15.054·20.776m, 벽 원 중심 높이 1.848·2.052·2.484m를 사용한다. Ref는 해당 CSV를 원본 데이터 그대로 표시하고 블록별로 복사해 보존한다. 이 경로에서는 참가자 캘리브레이션에 따른 Ref 재생성을 생략한다. 기존 동적 Ref 경로도 새 바닥의 BoxCollider를 사용할 수 있다.
+- A씬의 큐브 시각 형상을 1×1m 협탁으로 바꿨다. 상판 높이 1m와 기존 공 대기·복귀 좌표를 사용한다. 바닥은 상면 Y=0, 가로 64m·길이 80m·두께 1m다. 선택한 벽 과제에서 폭 6m·높이 4.4m·두께 0.18m인 벽 하나가 활성화된다. 바닥 원과 벽 원의 명중 반지름은 0.65m다. 첫 실제 접촉 Collider를 바탕으로 바닥·벽 앞면·기타를 기록한다. 공 Rigidbody와 투척 알고리즘 설정은 기존 A씬 설정을 사용한다.
+- [고정 실험 설정](Assets/ThrowResearch/Scripts/Scenario/Defaults/study_scenario.json)은 첫 실행 시 `persistentDataPath/ThrowTelemetry/Config/study_scenario.json`에 설치된다. Windows Editor에서는 `C:/Users/mompu/AppData/LocalLow/DefaultCompany/VR_Throw/ThrowTelemetry/Config/study_scenario.json`을 편집한 뒤 새 세션을 시작한다. `participantId`에는 설문과 대조할 참가자 코드를, `algorithmOrder`에는 등록된 방식 ID를 순서대로 입력한다. `practiceTaskId`, `practiceRepetitions`, `assessmentRepetitions`는 모든 방식에 공통 적용한다. 동적 Ref용 `scenario.json`과 `gt_references.json`은 별도 기존 설정이다.
+- 기본 순서는 `XriBaseline → Physical`이다. 방식마다 바닥 근거리 연습 20회와 본 과제 6개(바닥 3개·벽 3개)를 각각 5회씩 진행해 총 50회를 배정한다. VR 화면에는 방식 순번만 표시한다. 해당 방식의 마지막 과제 이후 진행을 멈추고, 설문·휴식 뒤 진행자가 PC에서 Enter 또는 HMD 오른쪽 컨트롤러의 보조 버튼(B)으로 재개한다. Editor의 `ThrowTrialManager` 컨텍스트 메뉴에서 `Resume Study After Survey`로도 재개할 수 있다. 구글 폼은 참가자가 방식별 페이지를 작성하고 마지막에 한 번 제출한다.
+- 기존 Controller·Ball CSV 헤더와 layoutVersion 3을 사용한다. 본 평가와 연습을 구분하는 `phase`, 방식 순번 `conditionIndex`, 공통 과제 키 `taskId`를 메타데이터에 추가했다. B씬에는 `ThrowTelemetry/Trials/<세션>` 또는 해당 폴더의 `session.json`을 넣는다. B는 연습을 본 집계에서 제외하고 과제 ID·거리·Ref 해시를 대조한다. 지정 면을 놓친 결과와 구역 내 비행 타임아웃은 미명중으로 집계하며, 오차와 Precision에는 지정 면의 실제 접촉점만 사용한다. 구역 이탈 등 무효 시도는 별도 결과로 저장하고 반복 횟수에서 제외한다.
+- Unity 6000.3.24f1의 격리 Play Mode에서 두 방식의 연습과 본 과제 6개씩을 실행했다. 합성 XRI 잡기·놓기와 실제 Rigidbody 충돌을 사용해 대표 바닥·벽 Ref 재발사, 공 복귀, 방식 전환 대기·재개, 구역 이탈 재시도, 타임아웃을 확인했다. 15건의 Controller·Ball CSV 쌍과 B 세션 로더의 본 평가 12건 집계를 대조했다. 이전 `fitTarget` 바닥·벽 Ref 생성도 확인했다. 실제 HMD·컨트롤러의 버튼 동작, 기기 빌드와 참가자의 20.776m 과제 난이도는 아직 검증하지 않았다.

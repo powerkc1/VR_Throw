@@ -49,7 +49,8 @@ public static class ThrowCsvStorage
     }
 
     // The manifest reserves a fresh session even if two creators race in the same second.
-    public static string CreateSessionFolder(DateTimeOffset startedAt, string root = null, string sessionUid = null)
+    public static string CreateSessionFolder(DateTimeOffset startedAt, string root = null, string sessionUid = null,
+        string participantId = null)
     {
         EnsureFolders(root);
         string timestamp = startedAt.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
@@ -62,6 +63,7 @@ public static class ThrowCsvStorage
             var metadata = new SessionMetadata
             {
                 sessionId = id, sessionUid = sessionUid ?? Guid.NewGuid().ToString("N"),
+                participantId = participantId,
                 startedAtLocal = startedAt.ToString("O", CultureInfo.InvariantCulture),
                 startedAtUtc = startedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
                 utcOffset = startedAt.ToString("zzz", CultureInfo.InvariantCulture)
@@ -84,7 +86,7 @@ public static class ThrowCsvStorage
     [Serializable] private class SessionMetadata
     {
         public int layoutVersion = 3;
-        public string sessionId, sessionUid, startedAtLocal, startedAtUtc, utcOffset;
+        public string sessionId, sessionUid, startedAtLocal, startedAtUtc, utcOffset, participantId;
     }
 
     public static string CapturePath(string trialId, bool controller, string root = null) =>

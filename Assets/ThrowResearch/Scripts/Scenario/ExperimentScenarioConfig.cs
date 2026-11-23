@@ -43,6 +43,9 @@ public sealed class ExperimentScenarioConfig
 public sealed class ExperimentBlock
 {
     public string id, algorithmId;
+    public string taskId, phase;
+    public int conditionIndex;
+    public bool IsStudy => conditionIndex > 0;
     public string task = "floor";
     public float distanceM = 5;
     public int repetitions = 5;

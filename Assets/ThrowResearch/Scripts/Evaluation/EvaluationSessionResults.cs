@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using UnityEngine;
 
 [Serializable]
@@ -19,8 +21,8 @@ internal sealed class EvaluationTaskReference
 internal sealed class EvaluationSessionResults
 {
     [Serializable] private sealed class Session { public string participantId, sessionId; }
-    [Serializable] private sealed class Trial { public int layoutVersion; public string trialId, algorithmId, outcome; }
-    [Serializable] private sealed class Task { public string taskId, task, algorithmId; public float distanceM, targetHeightM; }
+    [Serializable] private sealed class Trial { public int layoutVersion, conditionIndex; public string trialId, algorithmId, outcome, taskId, phase, referenceId, referenceSha256; }
+    [Serializable] private sealed class Task { public string taskId, task, algorithmId, phase, referenceMode; public int conditionIndex; public float distanceM, targetHeightM; }
     [Serializable] private sealed class TaskRecord { public Task block; public Outcome result; }
     [Serializable] private sealed class Outcome
     {
@@ -74,9 +76,11 @@ internal sealed class EvaluationSessionResults
         var session = Read<Session>(sessionPath);
         var output = new EvaluationSessionResults
         {
-            Participant = session.participantId ?? session.sessionId ?? new DirectoryInfo(path).Name
+            Participant = string.IsNullOrWhiteSpace(session.participantId)
+                ? session.sessionId ?? new DirectoryInfo(path).Name : session.participantId
         };
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string block in Directory.EnumerateDirectories(path, "block_*"))
         foreach (string attempt in Directory.EnumerateDirectories(block, "attempt_*"))
         {
@@ -94,13 +98,27 @@ internal sealed class EvaluationSessionResults
                     output.Excluded++;
                     continue;
                 }
+                bool fixedStudy = record.block.referenceMode == "fixedCsv";
+                if (fixedStudy && (record.block.conditionIndex <= 0 ||
+                    record.block.conditionIndex != trial.conditionIndex || record.block.phase != trial.phase ||
+                    record.block.taskId != trial.taskId || record.block.phase is not ("practice" or "assessment")))
+                {
+                    output.Excluded++;
+                    continue;
+                }
+                if (fixedStudy && record.block.phase == "practice") continue;
                 var task = Match(record.block, tasks);
                 if (task == null) { output.Unmatched++; continue; }
+                if (fixedStudy && !MatchesFixedReference(trial, task, hashes))
+                {
+                    output.Unmatched++;
+                    continue;
+                }
                 if (trial.outcome != "impact" && trial.outcome != "flight_timeout") { output.Excluded++; continue; }
                 Vector2? point = null;
                 if (trial.outcome == "impact")
                 {
-                    if (!TryContact(record.result, task, out point)) { output.Excluded++; continue; }
+                    if (!TryContact(record.result, task, fixedStudy, out point)) { output.Excluded++; continue; }
                 }
                 var key = (trial.algorithmId, task.id);
                 if (!output.summaries.TryGetValue(key, out var summary))
@@ -135,16 +153,30 @@ internal sealed class EvaluationSessionResults
             && (!task.IsWall || Mathf.Abs(task.height - block.targetHeightM) <= .01f));
     }
 
-    private static bool TryContact(Outcome outcome, EvaluationTaskReference task, out Vector2? contact)
+    private static bool MatchesFixedReference(Trial trial, EvaluationTaskReference task, Dictionary<string, string> hashes)
+    {
+        if (trial.taskId != task.id || trial.referenceId != task.attempt) return false;
+        if (!hashes.TryGetValue(task.id, out string expected))
+        {
+            using var sha = SHA256.Create();
+            expected = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(task.csv))).Replace("-", "");
+            hashes.Add(task.id, expected);
+        }
+        return string.Equals(trial.referenceSha256, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryContact(Outcome outcome, EvaluationTaskReference task, bool fixedStudy, out Vector2? contact)
     {
         contact = null;
         if (outcome == null || outcome.task != task.surface || string.IsNullOrWhiteSpace(outcome.surface)) return false;
+        if (fixedStudy && (outcome.targetCenter - task.contact).sqrMagnitude >= .0001f) return false;
         Vector3 delta = outcome.contactPosition - outcome.targetCenter;
         if (!float.IsFinite(delta.sqrMagnitude) || !float.IsFinite(outcome.axisRight.sqrMagnitude)
             || !float.IsFinite(outcome.axisUp.sqrMagnitude)) return false;
         if (Mathf.Abs(outcome.axisRight.sqrMagnitude - 1) > .01f || Mathf.Abs(outcome.axisUp.sqrMagnitude - 1) > .01f
             || Mathf.Abs(Vector3.Dot(outcome.axisRight, outcome.axisUp)) > .01f) return false;
         bool correctSurface = task.IsWall ? outcome.surface == "wall"
+            : fixedStudy ? outcome.surface == "floor"
             : outcome.surface == "floor_or_other" && Mathf.Abs(delta.y) < .12f;
         if (correctSurface)
             contact = new Vector2(Vector3.Dot(delta, outcome.axisRight), Vector3.Dot(delta, outcome.axisUp));

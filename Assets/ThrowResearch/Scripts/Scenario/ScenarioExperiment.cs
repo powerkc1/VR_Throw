@@ -11,14 +11,17 @@ public sealed class ScenarioExperiment : MonoBehaviour
     public ExperimentScenarioConfig Config => loader.Config;
     public BlockReferenceMetadata ReferenceMetadata { get; private set; }
     public ThrowTaskResult Result { get; private set; }
+    internal bool UsesFixedStudy => loader != null && loader.UsesFixedStudy;
+    internal string ParticipantId => loader.ParticipantId;
     private int preparedBlock = -1;
 
     public void BeginSession()
     {
         if (loader == null || target == null || floor == null || !floor.enabled)
             throw new InvalidOperationException("Scenario loader, target and floor must be assigned.");
-        if (floor is not MeshCollider || Vector3.Dot(floor.transform.up, Vector3.up) < 0.999f)
-            throw new InvalidOperationException("Scenario requires a horizontal MeshCollider floor.");
+        if (floor is not (BoxCollider or MeshCollider) || floor.isTrigger ||
+            Vector3.Dot(floor.transform.up, Vector3.up) < 0.999f)
+            throw new InvalidOperationException("Scenario requires a horizontal solid box or mesh floor.");
         loader.Load();
         target.Hide();
         preparedBlock = -1;
@@ -38,21 +41,49 @@ public sealed class ScenarioExperiment : MonoBehaviour
         if (preparedBlock == index) return current;
         var block = Config.blocks[index];
         anchor.y = floor.bounds.max.y;
+        if (UsesFixedStudy) forward = Vector3.back;
         target.Configure(block, anchor, forward, display.TrajectoryMaterial);
-        var reference = BlockReferenceGenerator.Generate(block, loader.Catalog, target, start, ball, floor,
-            Path.Combine(sessionFolder, "Reference", ThrowCsvStorage.ScenarioBlockName(index+1)), out var metadata);
+        string folder = Path.Combine(sessionFolder, "Reference", ThrowCsvStorage.ScenarioBlockName(index + 1));
+        BlockReferenceMetadata metadata;
+        var reference = UsesFixedStudy
+            ? UseFixedReference(block, folder, out metadata)
+            : BlockReferenceGenerator.Generate(block, loader.Catalog, target, start, ball, floor, folder, out metadata);
         ReferenceMetadata = metadata;
         preparedBlock = index;
         display.ShowScenario(reference, target);
         return reference;
     }
 
-    public void RecordImpact(BallTrajectoryData trajectory)
+    private CaptureReferenceTrajectory UseFixedReference(ExperimentBlock block, string folder,
+        out BlockReferenceMetadata metadata)
+    {
+        var task = loader.StudyTask(block.taskId);
+        var reference = task.Reference;
+        if ((target.Center - reference.ImpactPosition).sqrMagnitude >= .0001f)
+            throw new InvalidOperationException("A scene anchor and fixed Reference target disagree: " + block.taskId);
+
+        // Keep the snapshot byte-identical to the Reference used by Evaluation.
+        ThrowCsvStorage.WriteNew(Path.Combine(folder, task.csvName), task.csv);
+        metadata = new BlockReferenceMetadata
+        {
+            source = new GtReleaseCandidate { id = task.attempt },
+            referenceMode = block.referenceMode, selection = "Fixed shared Reference " + block.taskId,
+            startPlacement = "Published Evaluation Reference coordinates",
+            startPosition = reference.Positions[0], targetCenter = target.Center,
+            predictedContact = reference.ImpactPosition
+        };
+        return reference;
+    }
+
+    public void RecordImpact(BallTrajectoryData trajectory, Collider surface = null)
     {
         var impact = trajectory.Samples.LastOrDefault(s => s.impactEvent);
         if (!impact.impactEvent) throw new InvalidOperationException("Task result requires a recorded Impact event.");
-        Result = target.Evaluate(impact.impactPosition);
+        Result = UsesFixedStudy ? target.EvaluateStudyContact(impact.impactPosition, surface, floor) :
+            target.Evaluate(impact.impactPosition);
     }
+
+    internal void HideTarget() => target.Hide();
 
     public void SaveTask(string folder, string outcome)
     {
@@ -60,7 +91,12 @@ public sealed class ScenarioExperiment : MonoBehaviour
         var record = new TaskRecord
         {
             block = block, outcome = outcome, reference = ReferenceMetadata, result = Result,
-            referenceMeaning = block.referenceMode == "fitTarget" ? "GT-derived task-adjusted simulation" : "GT velocity at calibrated start"
+            referenceMeaning = block.referenceMode switch
+            {
+                "fixedCsv" => "Shared fixed Reference from measured release and Unity simulation",
+                "fitTarget" => "GT-derived task-adjusted simulation",
+                _ => "GT velocity at calibrated start"
+            }
         };
         ThrowCsvStorage.WriteNew(Path.Combine(folder, "task_metadata.json"), JsonUtility.ToJson(record, true));
     }

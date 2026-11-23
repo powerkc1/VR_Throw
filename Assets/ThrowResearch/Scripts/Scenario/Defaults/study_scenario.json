@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "participantId": "",
+  "algorithmOrder": ["XriBaseline", "Physical"],
+  "practiceTaskId": "floor_near",
+  "practiceRepetitions": 20,
+  "assessmentRepetitions": 5
+}
