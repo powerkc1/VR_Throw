@@ -24,6 +24,12 @@ public sealed class GroupPrecisionResult
 // superiority or proof that experimental repeatability conditions were controlled.
 public static class GroupPrecisionEvaluation
 {
+    public const string DisabledReason = "Precision 계산 중지 · Attempt별 Reference 조건이 다름";
+    public static GroupPrecisionResult Disabled() => new GroupPrecisionResult {
+        Baseline = new ImpactDispersion { Status = DisabledReason },
+        Proposed = new ImpactDispersion { Status = DisabledReason }
+    };
+
     public static GroupPrecisionResult Calculate(IReadOnlyList<EvaluationGroupAttempt> attempts,string referenceHash,bool ready)
         => new GroupPrecisionResult { Baseline=Calculate(attempts,referenceHash,ready,false), Proposed=Calculate(attempts,referenceHash,ready,true) };
 

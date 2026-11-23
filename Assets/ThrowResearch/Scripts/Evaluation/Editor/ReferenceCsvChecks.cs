@@ -144,7 +144,7 @@ public static class ReferenceCsvChecks
                 log.AppendLine($"|{i + 1:000}|true|3|true|true|");
             }
             Require(manager.ball.Rigidbody.position == ballPosition, "Reference workflow moved physics Ball");
-            var floor = manager.physicsEnvironment.Single(o => o.GetComponent<MeshCollider>() != null).GetComponent<MeshCollider>();
+            var floor = manager.physicsEnvironment.Single(o => o.layer == LayerMask.NameToLayer("Floor")).GetComponent<Collider>();
             Vector3 contact = reference.Samples[54].impactPosition;
             Require(contact.x >= floor.bounds.min.x && contact.x <= floor.bounds.max.x && contact.z >= floor.bounds.min.z && contact.z <= floor.bounds.max.z
                 && Math.Abs(contact.y - floor.transform.position.y) < 1e-6, "Reference contact conflicts with copied Floor");

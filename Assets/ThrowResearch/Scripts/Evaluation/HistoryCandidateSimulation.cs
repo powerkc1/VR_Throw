@@ -103,7 +103,7 @@ public sealed class HistoryCandidateSimulation : IDisposable
     private PhysicsScene physics;
     private ThrowBall ball;
     private CandidateFloorContact contact;
-    private MeshCollider floor;
+    private Collider floor;
     private readonly List<Rigidbody> bodies=new();
     private readonly List<Pose> poses=new();
     private readonly float step;
@@ -123,8 +123,8 @@ public sealed class HistoryCandidateSimulation : IDisposable
             foreach(var r in clone.GetComponentsInChildren<Renderer>()) r.enabled=false;
             foreach(var script in clone.GetComponentsInChildren<MonoBehaviour>()) script.enabled=false;
             foreach(var rb in clone.GetComponentsInChildren<Rigidbody>()) { bodies.Add(rb); poses.Add(new Pose(rb.position,rb.rotation)); }
-            foreach(var mesh in clone.GetComponentsInChildren<MeshCollider>())
-                if(mesh.enabled && !mesh.isTrigger && mesh.gameObject.layer==LayerMask.NameToLayer("Floor")) floor=mesh;
+            foreach(var collider in clone.GetComponentsInChildren<Collider>())
+                if(collider.enabled && !collider.isTrigger && collider.gameObject.layer==LayerMask.NameToLayer("Floor")) floor=collider;
         }
         var ballObject=UnityEngine.Object.Instantiate(source.ball.gameObject);
         SceneManager.MoveGameObjectToScene(ballObject,scene);
@@ -139,8 +139,12 @@ public sealed class HistoryCandidateSimulation : IDisposable
         for(int i=0;i<bodies.Count;i++)
         {
             bodies[i].position=poses[i].position; bodies[i].rotation=poses[i].rotation;
-            bodies[i].linearVelocity=Vector3.zero; bodies[i].angularVelocity=Vector3.zero;
-            bodies[i].WakeUp();
+            if(!bodies[i].isKinematic)
+            {
+                bodies[i].linearVelocity=Vector3.zero;
+                bodies[i].angularVelocity=Vector3.zero;
+                bodies[i].WakeUp();
+            }
         }
         contact.Hit=false;
         ball.ExecuteReplayThrow(ThrowDecision.Override(state));

@@ -2,13 +2,48 @@
 
 개발 변경 이력과 방법·제한 사항은 [통합 개발 문서](../../../../DEVELOPMENT_HISTORY.md)를 참고한다. 아키텍처 기준은 [Handoff](../../../../VR_Throw_Architecture_Handoff.md)다.
 
-## 실행
+## 유저 세션 평가 화면
+
+1. `Assets/Scenes/ThrowEvaluation.unity`를 열고 Play Mode에 진입한다. 기본 화면은 벽 중거리 Task(15.054m)다.
+2. 왼쪽에 유저 세션 폴더 또는 그 안의 `session.json` 경로를 넣고 **평가 시작**을 누른다. Main의 `block_*/attempt_*` 아래에 있는 `trial_metadata.json` v3과 `task_metadata.json`을 읽는다. 세션에 여러 알고리즘이 있으면 왼쪽 메뉴에서 고른다.
+3. 왼쪽 Task 드롭다운에서 바닥 또는 벽의 세부 거리를 고른다. 거리 위에 마우스를 올리면 Ref의 원본 Attempt·발사 높이·속력·각도·비행 시간이 나온다. 옆의 버튼으로 선택한 Task의 Ref 궤적을 켜고 끈다.
+4. 오른쪽 표에는 평균 착지/접촉점 오차, Precision(RMS Radius), 명중/시도 수가 표시된다. 창 안의 버튼으로 표를 접고, 접힌 뒤 나온 버튼으로 다시 펼친다. 서로 다른 알고리즘이나 Task의 접촉점을 섞지 않는다. 벽 명중은 Evaluation의 0.65m 원을 기준으로 다시 판정한다. 다른 면 접촉과 비행 타임아웃은 미명중으로 집계되며 오차·Precision은 해당 면의 실제 접촉 좌표만 쓴다. 세션 결과가 없으면 `—`를 표시한다.
+
+경기 공간은 Main TestMode의 시작 기준 `(-1.5, 0, 0.3)`, 전방 `−Z`에 맞췄다. 시작은 Scene 뷰 Gizmo로만 보인다. 카메라는 우클릭 드래그와 우클릭 중 WASD·Q/E로 조작하며, Task와 Ref 표시를 바꿔도 현재 시점을 유지한다. 공을 놓는 상판은 1×1m이고 높이는 1m다. 바닥 타겟에는 TestMode 방식의 원형 영역과 반투명 기둥을 표시한다. 벽 과제는 해당 거리에서 벽돌 외형과 BoxCollider 한 개를 활성화하고 반지름 0.65m의 원형 테두리를 표시한다.
+
+원 연구의 5·10·15m 조건마다 서로 다른 바닥·벽 Attempt를 하나씩 선택했다. Evaluation에서는 시작선에서 바닥 원 또는 벽 앞면까지의 수평 거리를 각각 9.483·15.054·20.776m로 맞췄다. 벽 원의 중심 높이는 해당 Ref의 첫 접촉점에 맞춰 1.848·2.052·2.484m다. [선별 결과와 원본 대응표](../../../../Research/TaskReferences/README.md)에서 확인할 수 있다.
+
+Live 세션을 집계할 때 Task의 표면·실제 거리·벽 높이가 Evaluation의 타겟과 맞아야 한다. Main의 기존 5·10·15m 시나리오는 이번에 변경하지 않았다.
+
+## 이전 Offline 평가 도구
+
+아래 내용은 기존 Offline 평가 기능을 사용하는 별도 구성에 적용한다. 유저 세션 평가 화면에는 이 입력이나 State 분석을 연결하지 않는다.
 
 1. `Assets/Scenes/ThrowEvaluation.unity`를 열고 Play Mode에 진입한다.
 2. Reference 입력란에 목표 Ball CSV 파일 경로를 넣고 Enter 또는 잠시 대기해 로드한다. 스위치는 목표 궤적 표시만 제어한다.
-3. CSV Load 입력란에 상위 묶음 폴더 또는 단일 Attempt 폴더 경로를 넣는다. 각 Attempt에는 Controller CSV와 `trial_metadata.json`이 필요하다. 같은 ID의 Ball CSV는 Baseline 표시·비교용 선택 입력이다.
+3. CSV Load 입력란에 Live의 상위 묶음/단일 Attempt 폴더 또는 아래 외부 데이터의 P1 같은 참가자 폴더 경로를 넣는다. Live Attempt에는 Controller CSV와 `trial_metadata.json`이 필요하다. 같은 ID의 Ball CSV는 Baseline 표시·비교용 선택 입력이다.
 4. CSV Load는 초기 B의 State 생성이 비어 있으므로 Controller와 Baseline 분석 자료를 준비한다.
-5. 드롭다운은 개별 Attempt, Show All Trajectories는 묶음 전체를 표시한다. Replay는 현재 표시 대상의 기록을 재생하며 Reference는 정적이다.
+5. 드롭다운으로 개별 Attempt를 선택한다. 전체 궤적 보기 기능은 제거했다. Replay는 선택한 Live Attempt의 Baseline/Proposed 기록을 재생하며 Reference는 정적이다.
+
+## 이전 Offline 투척 공간 배치
+
+- `ThrowEvaluation`의 시작선 중심은 `(-1.5, 0, 0.3)`, 전방은 월드 `−Z`다. 바닥 표면은 `Y=0`이며 Collider는 너비 64m, 길이 80m, 깊이 1m다. 협탁 길이는 좌우 3m이고, 상판 높이 1m와 깊이 0.5m를 유지한다. 공은 새 상판 중앙에 놓인다.
+- 참가자가 `−Z`를 바라볼 때 왼쪽(`X=-0.3`)에 9.483·12.437·16.123m 바닥 원이 하나씩 있고, 오른쪽(`X=-2.7`)에 5·10·15m 벽 타겟이 하나씩 있다. 좌우 안내 표식에서 각각 정면을 향한다. 거리는 시작선 `Z=0.3`에서 바닥 원 중심 또는 벽 앞면까지 잰다.
+- 오른쪽에는 불투명한 표지판 3개가 있다. 판은 가로 1.55m, 세로 1.45m, 두께 0.06m이며 중앙 기둥이 받친다. 5·10·15m 표지판의 원 중심 높이는 각 Ref의 접촉점에 맞춰 2.185·2.448·2.820m에 배치했다. 판과 기둥 모두 충돌을 받으며 현재 세 표지판이 동시에 보인다.
+- [과제용 Ref 선별 결과](../../../../Research/TaskReferences/README.md)에 현실 투척 기록 380개의 첫 접촉점과 선정한 Ref CSV 6개를 정리했다. Reference 입력란에 CSV 파일을 직접 지정하면 된다. 현행 HUD의 Impact 마커와 오차 계산은 바닥 기준이므로 벽 접촉점은 CSV와 선별 결과의 좌표로 확인한다.
+- 표지판 가시성 전환, 벽 과제의 명중·미명중 기록과 Live 시나리오 진행은 이후 연동 범위다. `Create Evaluation Scene From Capture` 메뉴는 Capture 기반 씬을 새로 저장하므로 이 배치를 보존해야 할 때 사용하지 않는다.
+
+## 현실 손·공 자료에서 Attempt별 Ref 생성
+
+- CSV Load에 `C:/Users/mompu/AppData/LocalLow/DefaultCompany/VR_Throw/P1` 또는 `P1`을 입력한다. P3/P4/P5/P6/P7/P8도 같은 방식이다. 참가자 폴더 바로 위의 `conversion_manifest.json`에 있는 해당 참가자 기록만 사용한다. 미대응 자료를 분리하거나 원본을 삭제하는 코드는 없다.
+- 손 CSV, 한 행짜리 `_release_vector.csv`, `release_reference.json`의 파일 ID·시간·같은 폴더 대응을 검증한다. 손 CSV의 위치·속도·시간만 읽고, 관측되지 않은 회전·버튼·HMD 값을 Capture 입력으로 꾸미지 않는다. 기존 Capture 로더의 엄격한 검증은 유지한다.
+- Ref의 발사 위치는 `(0, py, pz)`, 속도는 `(0, vy, vz)`다. 회전은 identity, 각속도는 0이다. 손·공의 높이나 원점을 강제로 정렬하지 않는다. 이 조건은 측정된 완전한 3D 공 상태가 아닌 측면 평면 시뮬레이션 조건이다.
+- Release 시각은 JSON의 `release_time_from_motion_start_seconds`이며 추정값이다. 마지막 72Hz 손 행을 Release로 바꾸거나 미래 손 표본을 만들지 않는다. 이번 경로는 Ref만 생성하고, 실제 버튼 PoR 판단이나 Baseline/Proposed 알고리즘을 실행하지 않는다.
+- 기존 `HistoryCandidateSimulation`과 `ThrowBall`로 Evaluation의 Ball/환경 물리 설정을 복제하여 순차 시뮬레이션한다. 새 Projectile 계산식이나 별도의 중력·Collider 설정은 추가하지 않는다. 실제 공의 전체 비행/착지 관측값을 복원한 것으로 해석하지 않는다.
+- 로딩이 끝나면 첫 Attempt의 보라색 Ref가 자동 표시된다. 드롭다운을 바꾸면 해당 Attempt의 Ref 하나만 표시한다. Reference 스위치는 표시/숨김을 제어하며, OFF 상태는 선택을 바꿔도 유지된다. Ref만 있는 동안 Replay/State Analysis는 비활성이다. 기존 Live 자료를 다시 로드하면 기존 Baseline·분석·재생 경로로 돌아간다.
+- 생성 결과는 `persistentDataPath/ReferenceTelemetry/P1/<UTC시각>_<고유값>/<id>_reference_ball.csv`와 같은 이름의 JSON에 저장한다. Ball CSV의 기존 23열 계약을 유지한다. JSON에는 입력 파일 해시, 추정 Release 시각, 마지막 손 표본과의 간격, 공통 가정과 Impact 출처를 남긴다. 입력과 이전 생성 결과를 덮어쓰지 않는다.
+- Floor Impact가 없으면 미완료 Ref를 점선으로 표시하고 Impact 마커를 만들지 않는다. 기존 평면 바닥 접촉 보완을 적용한 경우 상세에 출처를 남긴다. 미완료 Ref의 지하 꼬리는 기본 카메라 프레이밍에서 제외하지만 CSV와 물리 결과는 보존한다.
+- Precision 계산은 중지했고 N/A로 표시한다. 이번 단계에서는 Ref만 있으므로 Baseline/Proposed 오차도 N/A다. 자세한 조건은 오른쪽 `평가 상세`에서 확인한다.
 
 ## 알고리즘 B / State 분석
 
@@ -24,9 +59,8 @@
 ## 조작과 평가
 
 - 우클릭 드래그: 회전. 우클릭+WASD: 이동. Q/E: 하강·상승. Shift: 빠르게. Esc: 조작 해제.
-- 오른쪽 평가의 앞 두 행은 개별 오차 또는 전체 보기의 Attempt별 평균이다. Precision은 개별 선택에서도 현재 묶음의 통계다.
+- 오른쪽 평가의 앞 두 행은 선택 Attempt의 개별 오차다. Precision은 계산하지 않고 N/A로 표시한다.
 - 평가 상세에서 유효 개수·비교 구간·좌표계 제한과 추정 Impact 내역을 확인한다. 추정 Impact는 별도 색상·토글·분리 점수 없이 일반 표시·평가에 포함된다.
-- 전체 보기의 범례 Hover는 다른 종류를 서서히 투명하게 하며 계산·물리에 영향을 주지 않는다.
 
 ## 경로와 보존
 
@@ -53,7 +87,7 @@ TestMode 환경은 생성 시 복사한 별도 Scene이다. TestMode의 오브�
 
 CSV Load에 `C:/Users/mompu/AppData/LocalLow/DefaultCompany/VR_Throw/memberA_throw_sixty2`를 입력하면 60개를 읽는다. 동적 Reference는 metadata의 파일명으로 Attempt·묶음·세션의 `Reference` 폴더 및 persistentDataPath에서 찾고 SHA-256이 일치할 때 자동 연결한다. Android의 referenceSource 경로가 PC에 존재할 필요는 없다. 자동 탐색에서 찾지 못하면 기존 Reference 입력란으로 실제 파일을 연결한다. 자동 연결은 표시 스위치를 켜지 않는다.
 
-동적 생성된 Reference의 월드 위치·속도와 실제 Impact를 그대로 사용하며 Evaluation에서 새 Reference를 생성하거나 키·팔 길이를 재추정하지 않는다. 서로 다른 동적 Reference의 결과는 기존 해시 대응 기준에 따라 구분한다.
+Live에서 동적 생성된 Reference의 월드 위치·속도와 실제 Impact는 그대로 사용하며 키·팔 길이를 재추정하지 않는다. 외부 손·공 자료에서의 Ref 생성은 위 별도 입력 경로로만 수행한다. 서로 다른 동적 Reference의 결과는 기존 해시 대응 기준에 따라 구분한다.
 
 ## History 선택 실험 (메모리 전용)
 

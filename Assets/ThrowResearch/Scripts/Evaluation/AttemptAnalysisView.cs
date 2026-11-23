@@ -178,7 +178,7 @@ public sealed class AttemptAnalysisView : IDisposable
         }
         Add("Reference",reference);
         foreach(var env in manager.physicsEnvironment)
-            if(env.GetComponent<MeshCollider>()==null) foreach(var renderer in env.GetComponentsInChildren<Renderer>()) previewBounds.Encapsulate(renderer.bounds);
+            if(env.layer!=LayerMask.NameToLayer("Floor")) foreach(var renderer in env.GetComponentsInChildren<Renderer>()) previewBounds.Encapsulate(renderer.bounds);
         view.SetVisibleTime(double.PositiveInfinity);
         if(previewCamera!=null) FramePreview();
     }

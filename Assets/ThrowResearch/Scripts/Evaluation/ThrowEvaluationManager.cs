@@ -16,6 +16,18 @@ public class ThrowEvaluationManager : MonoBehaviour
     public MonoBehaviour proposedAlgorithm;
     public bool AnalysisOnly => proposedAlgorithm is ProposedBThrowAlgorithm b && !b.HasStateGenerator;
     public ThrowData ControllerData => controllerData;
+    public bool ExternalReferenceMode => AttemptGroup != null && AttemptGroup.ExternalReferencesMode;
+    public ExternalThrowReference LoadedExternalInput { get; private set; }
+    public string ExternalReferenceDetails => LoadedExternalInput == null ? "" :
+        $"외부 Ref: {LoadedExternalInput.Participant} / {LoadedExternalInput.Distance}m / {LoadedExternalInput.Id}\n"
+        + $"Release 기준: {LoadedExternalInput.TimeSource} · 동작 시작 후 {LoadedExternalInput.ReleaseTime:F9}s\n"
+        + $"마지막 손 표본 {LoadedExternalInput.Hand[LoadedExternalInput.Hand.Length - 1].Time:F9}s · Release까지 {LoadedExternalInput.LastHandGap * 1000:F3}ms\n"
+        + "마지막 72Hz 행을 Release로 바꾸지 않음 · 버튼 PoR 검증 아님\n"
+        + $"손 종료 위치 {LoadedExternalInput.HandReleasePosition:F4} / 공 발사 위치 {LoadedExternalInput.ReleaseState.position:F4}\n"
+        + "손·공 위치 정렬/높이 보정 없음 · px/vx=0, 회전 identity, 각속도 0\n"
+        + "실제 공 Release의 전방·수직 값으로 생성한 Unity 궤적 · 현실 전체 비행/착지 관측값 아님\n"
+        + (Reference?.EstimatedImpactDetails ?? (Reference?.Samples.Any(s => s.impactEvent) == true ? "Impact: Unity Floor 충돌" : "Floor Impact 없음 · 미완료 Ref"))
+        + "\n저장: " + Reference?.SourcePath;
     public ThrowBall ball;
     public BallTelemetryRecorder ballRecorder;
     public BallTrajectoryVisualizer visualizer;
@@ -25,7 +37,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     [Range(60, 110)] public float userViewFieldOfView = 90;
     [Tooltip("관찰용 사용자 시점을 기록된 방향 또는 임시 방향보다 아래로 기울입니다. 실제 HMD 방향 복원이 아닙니다.")]
     [Range(0, 30)] public float userViewLookDownDegrees = 12;
-    [Tooltip("Capture collision environment copied without changing colliders/materials/layers.")]
+    [Tooltip("Root objects moved with the Ball into the isolated Evaluation physics scene.")]
     public GameObject[] physicsEnvironment;
     [Header("CSV 입력")]
     [Tooltip("비워 두면 개별 CSV 경로를 사용합니다. Attempt의 Controller CSV와 metadata를 읽고, Ball CSV는 선택적으로 비교에 사용합니다. 상대 경로는 persistentDataPath/ThrowTelemetry 기준입니다.")]
@@ -42,11 +54,19 @@ public class ThrowEvaluationManager : MonoBehaviour
     public bool frameIncompleteTrajectory;
     public event Action<string, EvaluationNoticeKind> Notice;
     public EvaluationGameView GameView { get; private set; }
+    public EvaluationTaskLayout taskLayout;
     public EvaluationFreeCamera FreeCamera { get; private set; }
     public EvaluationAttemptGroup AttemptGroup { get; private set; }
     public TrajectoryEvaluationResult Evaluation { get; private set; } = TrajectoryEvaluation.Evaluate(null, null, null, false);
     private void RefreshEvaluation()
     {
+        if (ExternalReferenceMode && Baseline == null && Proposed == null)
+        {
+            var flight = Reference?.Segments.FirstOrDefault();
+            Evaluation = new TrajectoryEvaluationResult { Status = "Attempt별 Ref만 준비됨 · Baseline/Proposed 미실행", Window = "정량 비교 미실행",
+                ReferenceFlightSeconds = flight?.Impact.HasValue == true ? flight.Impact.Value.time - flight.Release.time : (double?)null };
+            return;
+        }
         if (AttemptGroup != null && AttemptGroup.ShowingAll) { SetGroupEvaluation(); return; }
         Evaluation = TrajectoryEvaluation.Evaluate(Reference, Baseline, Proposed, ReferenceMatchesAttempt == true);
     }
@@ -77,7 +97,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     public BallTrajectoryData Reference { get; private set; }
     private BallTrajectoryData CompleteProposedOutcome(BallTrajectoryData data)
     {
-        var floors=physicsEnvironment.SelectMany(e=>e.GetComponentsInChildren<MeshCollider>())
+        var floors=physicsEnvironment.SelectMany(e=>e.GetComponentsInChildren<Collider>())
             .Where(f=>f.gameObject.layer==LayerMask.NameToLayer("Floor") && f.enabled && !f.isTrigger).ToArray();
         // An ambiguous environment has no automatic fallback.
         return floors.Length==1 ? EvaluationFloorImpact.Complete(data,ball.GetComponentInChildren<SphereCollider>(),
@@ -117,6 +137,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     private EvaluationViewMode lastAppliedViewMode = (EvaluationViewMode)(-1);
     private float sideZoom = 1, diagonalZoom = 1;
     private bool lastFrameIncompleteTrajectory;
+    private bool taskCameraFramed;
 
     private void Awake()
     {
@@ -138,7 +159,7 @@ public class ThrowEvaluationManager : MonoBehaviour
             environmentPoses[i] = new Pose(environmentBodies[i].position, environmentBodies[i].rotation);
         visualizer.ConfigureSimulationBall(ball);
         foreach (var environment in physicsEnvironment)
-            if (environment.GetComponent<MeshCollider>() != null && environment.layer == LayerMask.NameToLayer("Floor"))
+            if (environment.layer == LayerMask.NameToLayer("Floor"))
                 visualizer.ConfigureImpactFloor(environment.transform);
         AttemptGroup = GetComponent<EvaluationAttemptGroup>() ?? gameObject.AddComponent<EvaluationAttemptGroup>();
         AttemptGroup.Initialize(this);
@@ -146,9 +167,9 @@ public class ThrowEvaluationManager : MonoBehaviour
         GameView.Initialize(this);
         if (ResolveEvaluationCamera())
         {
+            viewMode = EvaluationViewMode.ElevatedDiagonal;
             FreeCamera = evaluationCamera.GetComponent<EvaluationFreeCamera>() ?? evaluationCamera.gameObject.AddComponent<EvaluationFreeCamera>();
             FreeCamera.Initialize(GameView);
-            viewMode = EvaluationViewMode.ElevatedDiagonal;
         }
     }
 
@@ -163,7 +184,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     // Game View's one-button workflow. Existing ContextMenu APIs remain available for diagnostics.
     public void LoadAttemptAndPrepare(string folderPath)
     {
-        if (Running) return;
+        if (Running || taskLayout != null) return;
         string folder = (folderPath ?? "").Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(folder))
         {
@@ -183,7 +204,13 @@ public class ThrowEvaluationManager : MonoBehaviour
     [ContextMenu("Load Baseline")]
     public void LoadBaseline()
     {
-        if (Running) return;
+        if (Running || taskLayout != null) return;
+        if (ExternalReferenceMode)
+        {
+            int index = AttemptGroup.SelectedIndex;
+            if (index >= 0) ShowExternalReference(AttemptGroup.Attempts[index], ReferenceVisible);
+            return;
+        }
         ResetLoadedInputs();
         try
         {
@@ -257,6 +284,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         ReferenceMatchesAttempt = null;
         if (Reference != null) ReferenceStatus = "Reference 대응 미확인";
         LoadedAttempt = null;
+        LoadedExternalInput = null;
         LoadedControllerPath = LoadedBallPath = null;
         controllerData = null;
         ProposedRun = null;
@@ -271,9 +299,31 @@ public class ThrowEvaluationManager : MonoBehaviour
     [ContextMenu("Run Proposed")]
     public void RunProposed() => StartProposed(true);
 
+    internal void ShowExternalReference(EvaluationGroupAttempt entry, bool visible)
+    {
+        ResetLoadedInputs();
+        LoadedExternalInput = entry.ExternalInput;
+        LoadedControllerPath = entry.ExternalInput.ControllerPath;
+        attemptFolderPath = entry.Folder;
+        Reference = entry.Reference;
+        LoadedReferencePath = Reference?.SourcePath;
+        ReferenceSha256 = entry.ReferenceHash;
+        ReferenceMatchesAttempt = Reference != null;
+        ReferenceStatus = Reference == null ? entry.Status : "선택 Attempt의 실제 공 Release로 생성한 Ref";
+        ReferenceVisible = visible && Reference != null;
+        GameView?.UseLoadedReferencePath(LoadedReferencePath ?? "");
+        visualizer.SetPlaybackEnabled(false);
+        visualizer.SetTrajectory("Reference", ReferenceVisible ? Reference : EmptyTrajectory());
+        visualizer.SetVisibleTime(double.PositiveInfinity);
+        Status = ReferenceStatus;
+        RefreshEvaluation();
+        RefreshObservationBounds();
+    }
+
     private void StartProposed(bool reloadInputs)
     {
-        if (Running) return;
+        if (Running || taskLayout != null) return;
+        if (ExternalReferenceMode) { Notify("이번 외부 데이터 입력은 Ref 생성 전용입니다. Baseline/Proposed는 실행하지 않습니다."); return; }
         if (AnalysisOnly)
         {
             if (reloadInputs) LoadBaseline();
@@ -317,9 +367,12 @@ public class ThrowEvaluationManager : MonoBehaviour
             {
                 environmentBodies[i].position = environmentPoses[i].position;
                 environmentBodies[i].rotation = environmentPoses[i].rotation;
-                environmentBodies[i].linearVelocity = Vector3.zero;
-                environmentBodies[i].angularVelocity = Vector3.zero;
-                environmentBodies[i].WakeUp();
+                if (!environmentBodies[i].isKinematic)
+                {
+                    environmentBodies[i].linearVelocity = Vector3.zero;
+                    environmentBodies[i].angularVelocity = Vector3.zero;
+                    environmentBodies[i].WakeUp();
+                }
             }
             ball.GrabInteractable.enabled = false;
             ball.Rigidbody.isKinematic = false;
@@ -543,6 +596,15 @@ public class ThrowEvaluationManager : MonoBehaviour
         AttemptGroup?.RefreshReference();
     }
 
+    internal void ShowTaskReference(BallTrajectoryData reference, bool visible)
+    {
+        Reference = reference;
+        ReferenceVisible = visible;
+        visualizer.SetTrajectory("Reference", visible ? reference : EmptyTrajectory());
+        // Frame the opening view once. Task and Ref visibility changes leave manual navigation intact.
+        if (!taskCameraFramed) RefreshObservationBounds();
+    }
+
     private static BallTrajectoryData EmptyTrajectory() => new BallTrajectoryData(null, Array.Empty<BallTrajectorySample>());
     public void ClearReference() => SetReference(null);
 
@@ -574,7 +636,8 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void ValidateReferenceAssociation()
     {
         if (Reference == null) return;
-        string expected = LoadedAttempt?.Metadata.referenceSha256;
+        string expected = ExternalReferenceMode && AttemptGroup.SelectedIndex >= 0
+            ? AttemptGroup.Attempts[AttemptGroup.SelectedIndex].ReferenceHash : LoadedAttempt?.Metadata.referenceSha256;
         ReferenceMatchesAttempt = string.IsNullOrWhiteSpace(expected) || ReferenceSha256 == null ? (bool?)null
             : string.Equals(expected.Trim(), ReferenceSha256, StringComparison.OrdinalIgnoreCase);
         ReferenceStatus = ReferenceMatchesAttempt == true ? "Reference 해시 일치" : ReferenceMatchesAttempt == false ? "Reference 해시 불일치" : "Reference 대응 미확인";
@@ -670,7 +733,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         Running = resultPlayback = false;
         if (visualizer != null) visualizer.SetPlaybackEnabled(false);
         algorithm?.EndThrow();
-        replayAdapter.EndAlgorithmReplay();
+        if (replayAdapter != null) replayAdapter.EndAlgorithmReplay();
         if (history != null) history.End();
         if (ballRecorder != null) ballRecorder.CancelReplayTrial();
         if (simulationScene.IsValid() && simulationScene.isLoaded) SceneManager.UnloadSceneAsync(simulationScene);
@@ -679,7 +742,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void LateUpdate()
     {
         UpdateObservationCamera();
-        if (FreeCamera != null && FreeCamera.enabled) return;
+        if (taskLayout != null || FreeCamera != null && FreeCamera.enabled) return;
         var mouse = Mouse.current;
         if (mouse != null && evaluationCamera != null && evaluationCamera.pixelRect.Contains(mouse.position.ReadValue()))
         {
@@ -695,7 +758,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     // Positive wheel steps zoom in. Each observation mode retains its own zoom.
     public void AdjustObservationZoom(float wheelSteps)
     {
-        if (viewMode == EvaluationViewMode.ApproximateUser || !float.IsFinite(wheelSteps)) return;
+        if (taskLayout != null || viewMode == EvaluationViewMode.ApproximateUser || !float.IsFinite(wheelSteps)) return;
         float factor = Mathf.Exp(-wheelSteps * 0.3f);
         if (viewMode == EvaluationViewMode.Side) sideZoom = Mathf.Clamp(sideZoom * factor, 0.3f, 8f);
         else diagonalZoom = Mathf.Clamp(diagonalZoom * factor, 0.3f, 8f);
@@ -722,6 +785,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     private void UpdateObservationCamera()
     {
         if (!ResolveEvaluationCamera()) return;
+        if (taskLayout != null && taskCameraFramed) return;
         if (lastFrameIncompleteTrajectory != frameIncompleteTrajectory)
         {
             lastFrameIncompleteTrajectory = frameIncompleteTrajectory;
@@ -737,11 +801,13 @@ public class ThrowEvaluationManager : MonoBehaviour
             ApplyObservationView(aspect);
             lastViewAspect = aspect;
             lastAppliedViewMode = viewMode;
+            taskCameraFramed = taskLayout != null;
         }
     }
 
     public void SetViewMode(EvaluationViewMode mode)
     {
+        if (taskLayout != null) return;
         FreeCamera?.RequestFraming();
         viewMode = mode;
         lastViewAspect = -1;
@@ -792,6 +858,15 @@ public class ThrowEvaluationManager : MonoBehaviour
         }
         else if (viewMode == EvaluationViewMode.ElevatedDiagonal)
         {
+            if (taskLayout != null)
+            {
+                // Face the active target from the throwing side and leave room for the HUD.
+                Quaternion taskRotation = Quaternion.LookRotation(new Vector3(.64f, -.29f, -.71f), Vector3.up);
+                FramePerspectiveCamera(evaluationCamera, observationBounds, taskRotation, aspect * .72f);
+                float depth = Vector3.Dot(observationBounds.center - evaluationCamera.transform.position, evaluationCamera.transform.forward);
+                evaluationCamera.transform.position += evaluationCamera.transform.right * (depth * Mathf.Tan(evaluationCamera.fieldOfView * Mathf.Deg2Rad * .5f) * aspect * .28f);
+                return;
+            }
             // Preserve the original Evaluation Camera viewing direction (2, 3, -7 preset).
             Quaternion rotation = new Quaternion(0.15494533f, -0.31551343f, 0.05230139f, 0.93472344f).normalized;
             FramePerspectiveCamera(evaluationCamera, observationBounds, rotation, aspect);
@@ -835,7 +910,7 @@ public class ThrowEvaluationManager : MonoBehaviour
         userObservationBounds = new Bounds(initialBallObservationPosition, Vector3.one * 0.15f);
         foreach (var environment in physicsEnvironment)
         {
-            if (environment.GetComponent<MeshCollider>() != null) continue;
+            if (environment.layer == LayerMask.NameToLayer("Floor")) continue;
             foreach (var renderer in environment.GetComponentsInChildren<Renderer>()) userObservationBounds.Encapsulate(renderer.bounds);
         }
         if (Baseline != null)
@@ -887,12 +962,13 @@ public class ThrowEvaluationManager : MonoBehaviour
         foreach (var environment in physicsEnvironment)
         {
             // A large floor must not force the observation camera to zoom out.
-            if (environment.GetComponent<MeshCollider>() != null) continue;
+            if (environment.layer == LayerMask.NameToLayer("Floor")) continue;
             foreach (var renderer in environment.GetComponentsInChildren<Renderer>()) observationBounds.Encapsulate(renderer.bounds);
         }
         var trajectories = AttemptGroup != null && AttemptGroup.ShowingAll
             ? AttemptGroup.Attempts.SelectMany(a=>new[] { a.Baseline,a.Proposed }).Concat(new[] { ReferenceVisible ? Reference : null })
-            : new[] { Baseline, Proposed, ReferenceVisible ? Reference : null }.AsEnumerable();
+            : new[] { Baseline, Proposed, ReferenceVisible || taskLayout != null ? Reference : null }.AsEnumerable();
+        var floor = physicsEnvironment.FirstOrDefault(e => e.layer == LayerMask.NameToLayer("Floor"));
         foreach (var trajectory in trajectories)
         {
             if (trajectory == null) continue;
@@ -904,7 +980,16 @@ public class ThrowEvaluationManager : MonoBehaviour
                 bool proposed = trajectory == Proposed || AttemptGroup != null && AttemptGroup.ShowingAll && AttemptGroup.Attempts.Any(a=>a.Proposed==trajectory);
                 if (proposed && !BallTrajectoryVisualizer.IsVisibleFlight(segment)
                     && !(frameIncompleteTrajectory && BallTrajectoryVisualizer.IsIncompleteFlight(segment))) continue;
-                foreach (var sample in segment.Samples) observationBounds.Encapsulate(sample.position);
+                foreach (var sample in segment.Samples)
+                {
+                    // Preserve the full incomplete record, but do not let its
+                    // underground timeout tail push the ordinary camera hundreds
+                    // of metres away. This never invents a Floor collision.
+                    if (trajectory.IsSimulatedReference && BallTrajectoryVisualizer.IsIncompleteFlight(segment)
+                        && !frameIncompleteTrajectory && floor != null
+                        && Vector3.Dot(floor.transform.up, sample.position - floor.transform.position) < 0) continue;
+                    observationBounds.Encapsulate(sample.position);
+                }
                 if (segment.Impact.HasValue) observationBounds.Encapsulate(segment.Impact.Value.impactPosition);
             }
         }

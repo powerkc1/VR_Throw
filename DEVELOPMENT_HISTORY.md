@@ -192,7 +192,7 @@
 - **프레임워크:** Offline은 동일 입력의 서로 다른 처리 결과를 비교하는 개발·튜닝 환경이다. Live는 참가자가 두 조건을 실제 경험하며 수행하는 별도 사용자 평가다. Offline 결과만으로 Live 효과를 결론내리지 않는다.
 - **기록 계약:** Controller 42열, Ball 23열을 유지한다. 실제 Ball 상태 이름은 `is_held`, `release_event`, `impact_event`다. 기존 샘플의 `xri_select`가 모두 0인 문제를 가짜 값으로 보정하지 않았다.
 - **파일 위치:** Capture 입력 묶음은 `Application.persistentDataPath/ThrowTelemetry`, 묶음 Proposed는 `<묶음명>_Proposed CSV`, 단일 Proposed는 `ProposedTelemetry`다. 현재 PC의 기본 루트는 `C:/Users/mompu/AppData/LocalLow/DefaultCompany/VR_Throw`다. 저장소의 Assets 샘플은 자동 Capture 출력과 별개다.
-- **환경:** Evaluation은 TestMode의 Ball·Cube·Plane·Light를 생성 시 복사한 별도 Scene이다. TestMode 변경이 자동 반영되지 않는다. Scene Builder는 전체 Evaluation Scene을 다시 생성하므로 환경만 안전하게 갱신하는 도구로 취급하지 않는다. 두꺼운 바닥은 두 Scene에 같은 조건으로 반영할 후속 작업이다.
+- **환경:** Evaluation은 TestMode 기반의 별도 Scene이다. 2026-11-20부터 협탁·두꺼운 바닥·과제 타겟은 Evaluation 전용 배치로 관리한다. Scene Builder는 전체 Evaluation Scene을 다시 생성하므로 환경만 안전하게 갱신하는 도구로 취급하지 않는다.
 - **이전 Ball Pose 공급 방식의 10개 묶음 수치(재생성 전):** 추정 포함 평균 RMSE는 Baseline 0.916136m / Proposed 1.034421m, 평균 착지 오차는 1.366497m / 2.118229m, Precision은 1.224901m / 0.926426m다. 모두 유효 개수 10개이며 알고리즘 우수성을 입증한 결론은 아니다.
 - **확인한 검증:** Runtime/Editor 컴파일, 복제 Unity 6000.3.24f1 Scene/Play Mode, 실제 10개 입력·결과, 합성 계산·실패 조건, 원본 해시 보존, 기존 파일 비덮어쓰기, 전체/개별 재생·Reference·Hover·카메라 연결을 검사했다. 독립 계산과 최신 평균·Precision은 0.00001m 이내로 일치했다.
 - **남은 한계:** 현재 확인한 identity attach 설정 이외의 Held pose 재현, 실행 간 월드 원점·방향 동일성, 통제된 반복 실험 조건, 추정점의 실제 충돌 대비 오차, 두꺼운 바닥 효과는 검증 완료가 아니다. 실제 사용자 입력 감각·최종 화면 픽셀·성능·XR 기기·Player 빌드도 별도 확인이 필요하다. 기존 Unity SearchDatabase 예외와 의도한 잘못된 입력 검사 로그를 기능 검사 결과와 구분한다.
@@ -209,3 +209,41 @@
 - 추정 Impact: `Assets/ThrowResearch/Scripts/Evaluation/BallTrajectoryData.cs`의 `EvaluationFloorImpact`
 - UI·카메라·표시: `EvaluationGameView.cs`, `EvaluationFreeCamera.cs`, `BallTrajectoryVisualizer.cs`
 - 묶음 처리: `EvaluationAttemptGroup.cs`
+
+
+## 2026-11-17 — Attempt별 현실 손·공 기록으로 Ref 생성
+
+- 정리된 Manifest의 참가자 폴더(P1 등)를 CSV Load로 읽어 손 기록·공 Release 한 행·Release JSON을 연결하고, Attempt별 보라색 Ref를 생성하도록 추가했다. 미대응 분리/삭제 코드는 없고 Capture 로더·CSV 헤더·Live 알고리즘 계약은 유지했다. 전체 궤적 보기 기능은 제거하고 드롭다운의 개별 선택은 유지했으며 Precision은 계산 중지/N/A로 바꿨다.
+- Ref는 공의 전방·수직 위치·속도에 px/vx=0, 회전 identity, 각속도 0을 적용하고 기존 HistoryCandidateSimulation/ThrowBall/Unity Physics로 계산한다. 손·공 위치를 강제로 맞추지 않는다. JSON의 추정 Release 시각을 사용하며 마지막 72Hz 손 행을 Release 시각으로 대체하지 않는다. 실제 버튼 PoR 판단과 Baseline/Proposed 생성은 이번 단계에서 수행하지 않는다.
+- 생성 CSV는 기존 Ball 23열로 ReferenceTelemetry/<참가자>/<UTC시각>_<고유값>에 저장하고 입력 해시·시간 근거·가정·Impact 출처를 JSON으로 남긴다. 관측된 현실 전체 궤적/착지가 아닌 발사 정보 기반 시뮬레이션이다. 미완료 Ref는 점선이고 가짜 Impact를 추가하지 않는다. 기존 평면 바닥 접촉 추정이 쓰이면 상세에 남긴다. 지하 꼬리는 기본 카메라 범위에서만 제외한다.
+- 격리 복제 프로젝트의 Unity 6000.3.24f1 C# 컴파일·Play Mode에서 7명/380개 Ref 생성, 기존 Live 3묶음/180개 로딩·분석, 입력 파일 해시 보존, 개별 Ref 전환·ON/OFF·정적 표시, 알고리즘/Recorder 미실행, Precision 계산 중지를 확인했다. 275개는 Floor 종료 지점이 있고 105개는 Floor Impact 없는 미완료 결과다. 미완료 결과의 바닥 높이 통과 좌표는 기존 Plane 범위 밖(+Z 25m 초과)이었으며 Collider 크기·두께·갱신 간격은 바꾸지 않았다. 모든 정상 완료 CSV는 기존 Reference 로더로 다시 읽었다. XR 장치·최종 Game View 픽셀·Player 빌드는 미검증이며 Unity SearchDatabase 시작 오류와 OpenXR Runtime 부재 로그는 검사 결과와 구분한다. 임시 검증 클래스·복제 프로젝트는 검증 후 제거한다.
+
+## 2026-11-20 — Evaluation 거리·타겟 과제 공간
+
+- 기존 1m 높이의 상판과 공의 초기 위치를 유지하고, 빨간 큐브를 폭 2.1m·깊이 0.5m인 다리형 협탁으로 교체했다. 바닥은 64×80m로 확장하고 표면을 Y=0에 유지한 채 아래로 1m의 BoxCollider를 적용했다.
+- 시작선 중앙 `(-1.5, 0, 0.3)`에서 월드 −Z 방향으로 5·10·15m 바닥 원과 벽 앞면을 배치했다. 벽 원 높이는 1.5m다. 팀원 A의 타겟 메시·소재·셰이더를 재사용하고, 벽 미리보기는 선택한 한 벽만 활성화한다. 기본값은 모든 벽 비활성이다.
+- 별도 Unity 프로젝트에서 C# 컴파일, 바닥 높이·협탁 상판·공 초기 위치, 기존 바닥 범위 밖의 합성 낙하, 거리별 벽 전환과 물리 충돌, 기존 Baseline 표시를 확인했다. 타겟 표시용 원은 충돌을 일으키지 않는다.
+- TestMode 적용, 벽 과제의 명중·미명중 기록, Task 진행 및 실제 VR 투척은 후속 작업이다. 기존 평면에 맞춘 물리 동일성 및 관통 재현 감사의 전제는 이 레벨에 적용되지 않는다. 현실 Ref 후보 선별과 재생성은 수행하지 않았다.
+
+## 2026-11-20 — 표지판형 타겟과 현실 투척 Ref 선별
+
+- 오른쪽 5·10·15m 벽을 불투명한 얇은 판과 중앙 기둥으로 바꿨다. 기존 원 중심과 판 앞면 거리를 유지했다. 표지판 전환·엇갈림 배치와 TestMode 적용은 후속 작업이다.
+- 현실 기록 380개의 원본 대응과 손의 위치·속력·Release 부근 시각을 확인했다. Unity Play Mode에서 바닥·표지판 조건별 총 1,900회 발사해 첫 접촉을 검사했다. 왼쪽 바닥 10·15m와 오른쪽 표지판 5·10·15m의 Ref를 만들었고, 5m 바닥은 가장 가까운 실제 바닥 접촉도 9.45m로 유보했다. 저장된 Ref 5개는 기존 23열 Reference 로더로 다시 읽었다.
+- 전체 검사표, 원본과 발사 매핑, 선정한 CSV는 [과제용 Ref](Research/TaskReferences/README.md)에 있다. 공의 측면 성분은 관측되지 않았으며 손 시각은 재구성값이다. 벽 접촉 좌표는 CSV에 보존한다. 현재 평가 HUD의 벽면 오차와 Live 과제 진행은 미연동이다.
+
+## 2026-11-20 — 거리 조건을 완화해 과제용 Ref 6개 재선정
+
+- 바닥 원을 9.5·12.5·16m에 배치해 근·중·원거리 과제를 확보했다. 오른쪽 표지판은 기존 위치를 사용했다. 발사 좌표 변환, Ball과 Collider 물리 설정은 기존과 같다.
+- 현실 투척 380개를 두 경로로 총 760회 발사했다. 지정한 면의 타겟 안에 먼저 닿고 손 기록이 적합한 후보에서 서로 다른 참가자 6명의 Ref를 선정했다. [현행 Ref CSV와 검사표](Research/TaskReferences/README.md)는 기존 고정 거리 선별 자료와 함께 보존한다.
+
+## 2026-11-23 — 유저 세션 결과용 Evaluation 화면
+
+- `ThrowEvaluation`을 알고리즘별·Task별 Live 세션 결과를 읽는 화면으로 전환했다. A 시안의 두 줄 입력부와 요약표에 평균 접촉 오차·Precision·명중 수를 표시하며, Task 메뉴에서 거리를 가리키면 고정 Ref의 원본 기록을 확인할 수 있다.
+- TestMode 기준의 공통 시작 위치에서 공을 집는 배치를 사용한다. 바닥 Task는 해당 바닥 원을, 벽 Task는 해당 거리의 벽과 조준 원을 표시한다. 벽돌은 시각용 메시이고 벽 접촉은 BoxCollider 하나에서 구한다. Ref의 좌우 표시 위치를 공통 시작선에 맞춘다.
+- 결과는 Main의 layoutVersion 3과 Task 메타데이터를 읽는다. 과제에 대응하는 유효 접촉만 오차·Precision에 반영하며, 지정한 면에 닿지 않은 투척은 명중 수에 포함하지 않는다. Live 시나리오 연결과 기기 테스트는 후속 작업이다.
+
+## 2026-11-23 — 원 연구 거리 조건별 바닥·벽 Ref 재선정
+
+- 원 연구의 5·10·15m 조건에서 서로 다른 바닥·벽 Attempt를 하나씩 골랐다. `ThrowEvaluation`에서 두 타겟의 수평 거리를 9.483·15.054·20.776m로 맞추고, 타겟 원 중심을 각 Ref의 첫 접촉점에 맞췄다.
+- 380건의 원본·변환 기록을 대조하고 기존 Unity Rigidbody로 바닥과 벽에서 각각 발사해 760건의 첫 접촉을 기록했다. 공의 측정된 발사 높이와 속도 성분을 유지하고, 손의 Release 부근 전방 이동을 선정에 참고했다. 최종 씬 Play Mode에서 여섯 Ref의 첫 접촉점과 과제 전환 시 카메라 고정을 확인했다.
+- [선별된 Ref CSV와 380건 검사표](Research/TaskReferences/README.md)를 보존한다. TestMode와 Live 시나리오는 이번 범위에서 다루지 않았으며, 참가자의 실제 VR 투척 난이도는 확인하지 않았다.

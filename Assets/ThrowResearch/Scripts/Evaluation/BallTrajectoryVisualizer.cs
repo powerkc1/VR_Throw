@@ -26,6 +26,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
     private bool simulationVisible;
     private bool playbackEnabled;
     private Plane impactFloor = new Plane(Vector3.up, Vector3.zero);
+    private bool useTaskTargetMarkers;
     private MaterialPropertyBlock appearance;
     private readonly float[] legendOpacity = { 1, 1, 1 };
     private readonly float[] fadeStart = { 1, 1, 1 };
@@ -136,6 +137,8 @@ public class BallTrajectoryVisualizer : MonoBehaviour
     {
         impactFloor = new Plane(floor.up, floor.position);
     }
+
+    internal void UseTaskTargetMarkers() => useTaskTargetMarkers = true;
 
     public void SetPlaybackEnabled(bool enabled)
     {
@@ -281,7 +284,7 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             var view = list[i];
             if (i >= trajectory.Segments.Count) { view.root.SetActive(false); continue; }
             var segment = trajectory.Segments[i];
-            bool incomplete = IsProposedKey(key) && IsIncompleteFlight(segment);
+            bool incomplete = (IsProposedKey(key) || trajectory.IsSimulatedReference) && IsIncompleteFlight(segment);
             bool visible = (IsVisibleFlight(segment) || incomplete) && segment.Release.time <= visibleTime;
             view.root.SetActive(visible);
             if (!visible) continue;
@@ -295,7 +298,8 @@ public class BallTrajectoryVisualizer : MonoBehaviour
             for (int j = 0; j < count; j++) view.line.SetPosition(j, segment.Samples[j].position);
             if (movingTip && TryGetPlaybackPose(trajectory, visibleTime, out Pose tip)) view.line.SetPosition(count, tip.position);
             view.release.transform.position = segment.Release.position;
-            bool impact = segment.Impact.HasValue && segment.Impact.Value.time <= visibleTime;
+            bool impact = segment.Impact.HasValue && segment.Impact.Value.time <= visibleTime
+                && !(useTaskTargetMarkers && key == "Reference");
             // Only a real impact event can create an impact marker. A pooled marker
             // from a previously completed trial stays hidden on an incomplete trial.
             if (impact && view.impact == null)

@@ -8,6 +8,8 @@ public sealed class EvaluationGroupAttempt
 {
     public string Folder, Label, Status, ReferenceHash;
     public BallTrajectoryData Baseline, Proposed;
+    public BallTrajectoryData Reference;
+    public ExternalThrowReference ExternalInput;
     public ThrowData Controller;
     public bool HasImpact;
 }
@@ -19,11 +21,12 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
     private ThrowEvaluationManager manager;
     private readonly List<EvaluationGroupAttempt> attempts = new();
     private int next, active = -1;
-    private bool waiting, replaying;
-    private double elapsed, duration;
+    private bool waiting;
+    private HistoryCandidateSimulation referenceSimulation;
     public IReadOnlyList<EvaluationGroupAttempt> Attempts => attempts;
     public bool Loading { get; private set; }
-    public bool ShowingAll { get; private set; }
+    public bool ShowingAll => false;
+    public bool ExternalReferencesMode { get; private set; }
     public int SelectedIndex { get; private set; } = -1;
     public int ProcessingIndex => active+1;
     public string RootPath { get; private set; }
@@ -31,23 +34,43 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
     // Non-serialized isolation seam for native checks; production uses persistentDataPath.
     internal string OutputRootOverride;
     public bool Busy => Loading || manager != null && manager.Running;
-    public GroupPrecisionResult Precision { get; private set; } = GroupPrecisionEvaluation.Calculate(Array.Empty<EvaluationGroupAttempt>(),null,false);
-    public void RefreshPrecision() => Precision=GroupPrecisionEvaluation.Calculate(attempts,manager.ReferenceSha256,!Loading && manager.Reference!=null);
+    public GroupPrecisionResult Precision { get; private set; } = GroupPrecisionEvaluation.Disabled();
+    public void RefreshPrecision() => Precision = GroupPrecisionEvaluation.Disabled();
     public void Initialize(ThrowEvaluationManager owner) => manager = owner;
 
     public void Load(string path)
     {
         if (Busy) return;
-        replaying = ShowingAll = false;
+        referenceSimulation?.Dispose(); referenceSimulation = null;
+        bool wasExternal = ExternalReferencesMode;
+        ExternalReferencesMode = false;
         attempts.Clear(); SelectedIndex = active = -1; next = 0; waiting = false;
         RefreshPrecision();
         manager.ResetGroupInput();
+        if (wasExternal) { manager.ClearReference(); manager.GameView?.UseLoadedReferencePath(""); }
         try
         {
             string input = (path ?? "").Trim().Trim('"');
             if (string.IsNullOrWhiteSpace(input)) throw new InvalidDataException("묶음 또는 Attempt 폴더 경로를 입력해 주세요.");
-            RootPath = Path.GetFullPath(Path.IsPathRooted(input) ? input : Path.Combine(Application.persistentDataPath,"ThrowTelemetry",input));
+            string relative = Path.Combine(Application.persistentDataPath, "ThrowTelemetry", input);
+            if (!Path.IsPathRooted(input) && !Directory.Exists(relative)) relative = Path.Combine(Application.persistentDataPath, input);
+            RootPath = Path.GetFullPath(Path.IsPathRooted(input) ? input : relative);
             if (!Directory.Exists(RootPath)) throw new DirectoryNotFoundException("폴더가 없습니다: " + RootPath);
+            if (ExternalThrowReferenceLoader.IsParticipantFolder(RootPath))
+            {
+                var inputs = ExternalThrowReferenceLoader.LoadParticipant(RootPath);
+                manager.ClearReference(); manager.GameView?.UseLoadedReferencePath("");
+                ExternalReferencesMode = true;
+                OutputDirectory = Path.Combine(OutputRootOverride ?? Application.persistentDataPath, "ReferenceTelemetry",
+                    new DirectoryInfo(RootPath).Name, DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + "_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                foreach (var entry in inputs) attempts.Add(new EvaluationGroupAttempt {
+                    Folder = entry.Folder, Label = ShortLabel(entry.Folder), ExternalInput = entry, Status = "Ref 생성 대기"
+                });
+                referenceSimulation = new HistoryCandidateSimulation(manager);
+                Loading = true;
+                PrepareNext();
+                return;
+            }
             bool single = IsAttemptFolder(RootPath);
             string[] folders = single ? new[] { RootPath } : Directory.GetDirectories(RootPath)
                 .Where(IsAttemptFolder).OrderBy(p => p, StringComparer.Ordinal).ToArray();
@@ -62,6 +85,7 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
         }
         catch (Exception error)
         {
+            referenceSimulation?.Dispose(); referenceSimulation = null;
             Loading = false; OutputDirectory = null;
             manager.SetGroupOutputDirectory(null);
             manager.ReportGroupNotice(error.Message, EvaluationNoticeKind.Error);
@@ -96,15 +120,6 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
             if (waiting) CaptureActive();
             PrepareNext();
         }
-        else if (replaying)
-        {
-            if (!float.IsFinite(manager.playbackSpeed) || manager.playbackSpeed <= 0)
-            {
-                replaying = false; manager.visualizer.SetPlaybackEnabled(false);
-                manager.ReportGroupNotice("재생 속도는 유한한 양수여야 합니다.",EvaluationNoticeKind.Error); return;
-            }
-            AdvancePlayback(elapsed + Time.unscaledDeltaTime*manager.playbackSpeed);
-        }
     }
 
     private void PrepareNext()
@@ -115,6 +130,17 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
         var entry = attempts[active];
         try
         {
+            if (ExternalReferencesMode)
+            {
+                var external = entry.ExternalInput;
+                var generated = referenceSimulation.Simulate(external.ReleaseState, external.ReleaseTime, null);
+                entry.Reference = ExternalReferenceExport.Save(OutputDirectory, external, generated.Trajectory);
+                entry.ReferenceHash = ExternalReferenceExport.Hash(entry.Reference.SourcePath);
+                entry.HasImpact = entry.Reference.Samples.Any(s => s.impactEvent);
+                entry.Status = entry.HasImpact ? "Ref 준비됨" : "Ref 미완료: Floor Impact 없음";
+                if (next == attempts.Count) Complete();
+                return;
+            }
             // Validate before reusing a legacy result; never copy corrupt files.
             var input = manager.ballLoader.ResolveAttempt(entry.Folder);
             entry.ReferenceHash=input.Metadata.referenceSha256;
@@ -148,9 +174,18 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
     private void Complete()
     {
         Loading=false;
-        int first=attempts.FindIndex(a=>a.Baseline!=null || a.Proposed!=null);
+        referenceSimulation?.Dispose(); referenceSimulation = null;
+        int first=attempts.FindIndex(a=>a.Baseline!=null || a.Proposed!=null || a.Reference!=null);
         if (first>=0) Select(first);
         RefreshPrecision();
+        if (ExternalReferencesMode)
+        {
+            int count = attempts.Count(a => a.Reference != null);
+            int incompleteReferences = attempts.Count(a => a.Reference != null && !a.HasImpact);
+            manager.ReportGroupNotice($"Ref {count}/{attempts.Count}개 생성 · Floor Impact 없음 {incompleteReferences}개 · Baseline/Proposed 미실행.",
+                count == attempts.Count && incompleteReferences == 0 ? EvaluationNoticeKind.Success : EvaluationNoticeKind.Warning);
+            return;
+        }
         if (manager.AnalysisOnly)
         {
             int count = attempts.Count(a => a.Baseline != null);
@@ -165,8 +200,14 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
     public void Select(int index)
     {
         if (Busy || index<0 || index>=attempts.Count) return;
-        replaying=ShowingAll=false; SelectedIndex=index;
+        bool visible = SelectedIndex < 0 || manager.ReferenceVisible;
+        SelectedIndex=index;
         manager.visualizer.ClearGroupTrajectories();
+        if (ExternalReferencesMode)
+        {
+            manager.ShowExternalReference(attempts[index], visible);
+            return;
+        }
         manager.attemptFolderPath=attempts[index].Folder;
         manager.LoadBaseline();
         if (attempts[index].Proposed!=null) manager.LoadProposedResult();
@@ -175,54 +216,24 @@ public sealed class EvaluationAttemptGroup : MonoBehaviour
 
     public void ShowAll()
     {
-        if (Busy || !attempts.Any(a=>a.Baseline!=null || a.Proposed!=null)) return;
-        manager.StopRecordedPlayback();
-        replaying=false; ShowingAll=true;
-        var view=manager.visualizer;
-        view.ClearTrajectories();
-        for(int i=0;i<attempts.Count;i++)
-        {
-            if(attempts[i].Baseline!=null) view.SetTrajectory("Baseline#"+i,attempts[i].Baseline);
-            if(attempts[i].Proposed!=null) view.SetTrajectory("Proposed#"+i,attempts[i].Proposed);
-        }
-        RefreshReference();
-        view.SetPlaybackEnabled(false); view.SetVisibleTime(double.PositiveInfinity);
-        manager.SetGroupEvaluation();
-        manager.RefreshGroupObservation();
-        manager.ReportGroupNotice("전체 궤적 표시 · 개별 선택은 드롭다운에서 가능합니다.");
+        // Compatibility for existing Editor callers: only finish the current
+        // Attempt's display. Aggregate trajectory viewing has been removed.
+        if (!Busy) manager.ShowAll();
     }
 
     public void RefreshReference()
     {
-        if(ShowingAll) manager.visualizer.SetTrajectory("Reference",manager.ReferenceVisible && manager.Reference!=null
-            ? manager.Reference : new BallTrajectoryData(null,Array.Empty<BallTrajectorySample>()));
     }
 
     public void Replay()
     {
         if(Busy) return;
-        if(!ShowingAll) { manager.PlaybackResults(); return; }
-        if(!float.IsFinite(manager.playbackSpeed) || manager.playbackSpeed<=0)
-        { manager.ReportGroupNotice("재생 속도는 유한한 양수여야 합니다.",EvaluationNoticeKind.Error); return; }
-        duration=0;
-        foreach(var a in attempts) duration=Math.Max(duration,Math.Max(
-            BallTrajectoryVisualizer.DisplayFlightDuration(a.Baseline),BallTrajectoryVisualizer.DisplayFlightDuration(a.Proposed)));
-        elapsed=0; replaying=true;
-        manager.visualizer.SetPlaybackEnabled(true); manager.visualizer.SetReleaseElapsedTime(0);
-        manager.ReportGroupNotice("전체 궤적 재생 · 각 Release 기준 0초.");
+        manager.PlaybackResults();
     }
 
     public void AdvancePlayback(double time)
     {
-        if(!replaying) return;
-        elapsed=Math.Min(time,duration);
-        manager.visualizer.SetReleaseElapsedTime(elapsed);
-        if(elapsed>=duration)
-        {
-            replaying=false; manager.visualizer.SetPlaybackEnabled(false);
-            manager.visualizer.SetVisibleTime(double.PositiveInfinity);
-            manager.ReportGroupNotice("전체 재생 완료.");
-        }
+        // Aggregate Replay no longer has a playback clock.
     }
-    private void OnDisable() { replaying=false; Loading=false; }
+    private void OnDisable() { Loading=false; referenceSimulation?.Dispose(); referenceSimulation=null; }
 }

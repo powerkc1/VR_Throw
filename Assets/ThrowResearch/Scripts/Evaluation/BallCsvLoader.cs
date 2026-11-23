@@ -20,7 +20,21 @@ public class BallCsvLoader : MonoBehaviour
             if (header == null || header.Split(',').Length != 23)
                 throw new InvalidDataException("Reference는 기존 Ball CSV의 23열이어야 합니다.");
         }
-        var data = Load(path); // Existing numeric, quaternion, timestamp and flag validation.
+        var data = ValidateReference(Load(path));
+        stream.Position = 0;
+        using var hash = SHA256.Create();
+        sha256 = BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        return data;
+    }
+
+    internal static BallTrajectoryData ParseReference(string csv, string sourceName)
+    {
+        using var reader = new StringReader(csv);
+        return ValidateReference(Parse(reader, sourceName));
+    }
+
+    private static BallTrajectoryData ValidateReference(BallTrajectoryData data)
+    {
         int releases = 0, impacts = 0;
         foreach (var row in data.Samples)
         {
@@ -32,9 +46,6 @@ public class BallCsvLoader : MonoBehaviour
             || !data.Samples[data.Samples.Count - 1].impactEvent || data.Segments.Count != 1
             || !data.Segments[0].Impact.HasValue || data.Samples[data.Samples.Count - 1].time <= data.Samples[0].time)
             throw new InvalidDataException("Reference는 첫 행 release 1회부터 마지막 행 impact 1회까지의 비행이어야 합니다.");
-        stream.Position = 0;
-        using var hash = SHA256.Create();
-        sha256 = BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
         return data;
     }
 
@@ -123,8 +134,14 @@ public class BallCsvLoader : MonoBehaviour
 
     public BallTrajectoryData Load(string path)
     {
+        using var reader = new StreamReader(path);
+        return Parse(reader, path);
+    }
+
+    private static BallTrajectoryData Parse(TextReader reader, string path)
+    {
         var samples = new List<BallTrajectorySample>();
-        foreach (var r in EvaluationCsv.Read(path, EvaluationCsv.BallHeader.Split(','), true))
+        foreach (var r in EvaluationCsv.Read(reader, path, EvaluationCsv.BallHeader.Split(','), true))
         {
             samples.Add(new BallTrajectorySample
             {

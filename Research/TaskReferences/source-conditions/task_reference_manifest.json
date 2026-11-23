@@ -1,0 +1,369 @@
+{
+  "version": 1,
+  "source": "Bennett, Thomas & Wilson (2024)",
+  "source_url": "https://osf.io/5aj3w/",
+  "source_trial_count": 380,
+  "physics_runs": 760,
+  "fixed_step_s": 0.02,
+  "gravity_mps2": [
+    0,
+    -9.81,
+    0
+  ],
+  "evaluation_scene": "Assets/Scenes/ThrowEvaluation.unity",
+  "evaluation_scene_sha256": "1cf62aee1d9a4d9128a7ea570a2b1be4bb706f944a2b5c28ad9b87f40eb05c86",
+  "launch_mapping": "position = (-1.5, measured py, 0.3 - measured pz); velocity = (0, measured vy, -measured vz); rotation identity and angular velocity zero",
+  "selection": "Shortest clean floor candidates with forward hand movement near release, rising launch and comparable spacing. Wall uses a distinct original attempt from the same source condition, a first contact at the paired floor distance and a steadily rising target height.",
+  "floor_statistics": [
+    {
+      "source_m": 5,
+      "attempts": 116,
+      "floor_contacts": 116,
+      "range_min_m": 9.446362,
+      "range_max_m": 23.6278732
+    },
+    {
+      "source_m": 10,
+      "attempts": 135,
+      "floor_contacts": 135,
+      "range_min_m": 14.52846,
+      "range_max_m": 31.96568
+    },
+    {
+      "source_m": 15,
+      "attempts": 129,
+      "floor_contacts": 128,
+      "range_min_m": 20.7755955,
+      "range_max_m": 37.481201899999995
+    }
+  ],
+  "tasks": [
+    {
+      "task": "floor_near",
+      "surface": "floor",
+      "source_condition_m": 5,
+      "target_distance_m": 9.48348,
+      "target_center_xyz": [
+        -1.5,
+        0,
+        -9.18348
+      ],
+      "target_radius_m": 0.65,
+      "impact_xyz": [
+        -1.5,
+        0.0,
+        -9.18348
+      ],
+      "ref_csv": "floor_05_P1_attempt_000_reference_ball.csv",
+      "ref_sha256": "a82923f84759e989cac3ae59c446463e2823366f41b3492d45fbfb75318e3cf7",
+      "flight_time_s": 0.9799996130168438,
+      "release_xyz": [
+        -1.5,
+        2.4274919033050537,
+        -0.49272650480270386
+      ],
+      "release_velocity_xyz": [
+        0.0,
+        2.3317782878875732,
+        -9.052870750427246
+      ],
+      "source": {
+        "attempt": "P1_attempt_000",
+        "participant": "P1",
+        "controller_csv": "P1/attempt_000/P1_attempt_000_controller.csv",
+        "release_csv": "P1/attempt_000/P1_attempt_000_release_vector.csv",
+        "release_json": "P1/attempt_000/release_reference.json",
+        "original_ucm_column": "1",
+        "workbook_trial": "4",
+        "camera_s": "2.216",
+        "camera_frame": "554",
+        "controller_sha256": "6756d5266c876650a326fde045c4815b4801c7bdfbc1ee8b83628255e1b90507",
+        "release_sha256": "69b8930105c1103fa2e62639967fba5b70242668ce29239f020f6258a2503855",
+        "clock_sha256": "fa68caee58172c636a8a180fd126953466c1691c153da177f96a1089cc284a53",
+        "source_distance_m": "5",
+        "release_s": "0.44397472310989916",
+        "release_speed_mps": "9.348350593014839",
+        "release_angle_deg": "14.443906623001636",
+        "hand_last_50ms_forward_m": "0.3130614",
+        "hand_last_vy_mps": "1.1690748",
+        "hand_last_vz_mps": "7.2262423",
+        "hand_peak_speed_mps_checked": "7.3237027",
+        "hand_release_before_ms_checked": "13.419168",
+        "hand_to_release_gap_ms": "13.41916755434358"
+      }
+    },
+    {
+      "task": "floor_mid",
+      "surface": "floor",
+      "source_condition_m": 10,
+      "target_distance_m": 15.0541351,
+      "target_center_xyz": [
+        -1.5,
+        0,
+        -14.7541351
+      ],
+      "target_radius_m": 0.65,
+      "impact_xyz": [
+        -1.5,
+        -1.49011612e-08,
+        -14.7541351
+      ],
+      "ref_csv": "floor_10_P1_attempt_022_reference_ball.csv",
+      "ref_sha256": "719820489782b931d6c04258df0ec264d17df0a9a7841b98fdde919c9433465d",
+      "flight_time_s": 1.1399995498359203,
+      "release_xyz": [
+        -1.5,
+        2.498440742492676,
+        -0.9065443873405457
+      ],
+      "release_velocity_xyz": [
+        0.0,
+        3.3541269302368164,
+        -12.363932609558105
+      ],
+      "source": {
+        "attempt": "P1_attempt_022",
+        "participant": "P1",
+        "controller_csv": "P1/attempt_022/P1_attempt_022_controller.csv",
+        "release_csv": "P1/attempt_022/P1_attempt_022_release_vector.csv",
+        "release_json": "P1/attempt_022/release_reference.json",
+        "original_ucm_column": "3",
+        "workbook_trial": "6",
+        "camera_s": "2.508",
+        "camera_frame": "627",
+        "controller_sha256": "91d00343ae186a8b35e9e60f54e54adfa8d7b90186347550ee83d47eb2fcc2c4",
+        "release_sha256": "eabaee6c9dded13a5c5f2fa5ad25ad975605cdd0ccedc0a147fbd70993aee011",
+        "clock_sha256": "32b134a368ced544181ac51b0fb96216f056ee660a86dd59e00437ccdb956f44",
+        "source_distance_m": "10",
+        "release_s": "0.4640343632869125",
+        "release_speed_mps": "12.810815627709761",
+        "release_angle_deg": "15.178078161377906",
+        "hand_last_50ms_forward_m": "0.4766600",
+        "hand_last_vy_mps": "-1.0759579",
+        "hand_last_vz_mps": "10.7853269",
+        "hand_peak_speed_mps_checked": "10.9036100",
+        "hand_release_before_ms_checked": "5.701030",
+        "hand_to_release_gap_ms": "5.701029953579184"
+      }
+    },
+    {
+      "task": "floor_far",
+      "surface": "floor",
+      "source_condition_m": 15,
+      "target_distance_m": 20.7755955,
+      "target_center_xyz": [
+        -1.5,
+        0,
+        -20.4755955
+      ],
+      "target_radius_m": 0.65,
+      "impact_xyz": [
+        -1.5,
+        0.0,
+        -20.4755955
+      ],
+      "ref_csv": "floor_15_P1_attempt_050_reference_ball.csv",
+      "ref_sha256": "99152cd36e15e677307cbfa18d4dd85ba67ac4a720346380739a519342472312",
+      "flight_time_s": 1.2399995103478432,
+      "release_xyz": [
+        -1.5,
+        2.527921199798584,
+        -1.1335101127624512
+      ],
+      "release_velocity_xyz": [
+        0.0,
+        4.052037715911865,
+        -15.85417652130127
+      ],
+      "source": {
+        "attempt": "P1_attempt_050",
+        "participant": "P1",
+        "controller_csv": "P1/attempt_050/P1_attempt_050_controller.csv",
+        "release_csv": "P1/attempt_050/P1_attempt_050_release_vector.csv",
+        "release_json": "P1/attempt_050/release_reference.json",
+        "original_ucm_column": "12",
+        "workbook_trial": "44",
+        "camera_s": "2.824",
+        "camera_frame": "706",
+        "controller_sha256": "0f0863576da5ac3b2fbf1600d0ab0e96cd2cd4a5c5613144ed70eec35cfc9579",
+        "release_sha256": "4e57471ba213028daa869fa3100cfcc7b7c7ee85771aa0693850a78d44037a8a",
+        "clock_sha256": "62794ff285085517d57d4c7670ec85fb5981d404432740895b09386429258444",
+        "source_distance_m": "15",
+        "release_s": "0.4600512536532195",
+        "release_speed_mps": "16.363799155807985",
+        "release_angle_deg": "14.33684267371518",
+        "hand_last_50ms_forward_m": "0.6352617",
+        "hand_last_vy_mps": "-4.0482347",
+        "hand_last_vz_mps": "12.1891298",
+        "hand_peak_speed_mps_checked": "14.1025592",
+        "hand_release_before_ms_checked": "15.606809",
+        "hand_to_release_gap_ms": "1.7179203198862125"
+      }
+    },
+    {
+      "task": "wall_near",
+      "surface": "wall",
+      "source_condition_m": 5,
+      "target_distance_m": 9.48348,
+      "target_center_xyz": [
+        -1.5,
+        1.84812593,
+        -9.18348
+      ],
+      "target_radius_m": 0.65,
+      "impact_xyz": [
+        -1.5,
+        1.84812593,
+        -9.18348
+      ],
+      "ref_csv": "wall_05_P8_attempt_003_reference_ball.csv",
+      "ref_sha256": "7c6f995f51f660873d7aae7c348ce1ff0754316176b927c66412bef1a6e6d955",
+      "flight_time_s": 0.7799996919929981,
+      "release_xyz": [
+        -1.5,
+        2.711297035217285,
+        -0.40439730882644653
+      ],
+      "release_velocity_xyz": [
+        0.0,
+        2.6901464462280273,
+        -11.645276069641113
+      ],
+      "source": {
+        "attempt": "P8_attempt_003",
+        "participant": "P8",
+        "controller_csv": "P8/attempt_003/P8_attempt_003_controller.csv",
+        "release_csv": "P8/attempt_003/P8_attempt_003_release_vector.csv",
+        "release_json": "P8/attempt_003/release_reference.json",
+        "original_ucm_column": "4",
+        "workbook_trial": "12",
+        "camera_s": "1.42",
+        "camera_frame": "355",
+        "controller_sha256": "22e05953d9ec48d272358b650162e3cfdc19bb261b0bcabed1e87d02915103d4",
+        "release_sha256": "ca2672df3717b9c274b4c24cc644e5def7b96c894102c8c18f6b383dc5b6cd96",
+        "clock_sha256": "d5d36925a14963072bafa6ac3197ddc656a3263fc2c56923e05eb8a7f3786bb0",
+        "source_distance_m": "5",
+        "release_s": "0.3639254937961196",
+        "release_speed_mps": "11.951959783607132",
+        "release_angle_deg": "13.007579255707505",
+        "hand_last_50ms_forward_m": "0.4189546",
+        "hand_last_vy_mps": "-1.8298742",
+        "hand_last_vz_mps": "9.1794607",
+        "hand_peak_speed_mps_checked": "9.4583413",
+        "hand_release_before_ms_checked": "2.814383",
+        "hand_to_release_gap_ms": "2.8143826850084985"
+      },
+      "same_condition_wall_candidates_1_5_to_3_m": 43
+    },
+    {
+      "task": "wall_mid",
+      "surface": "wall",
+      "source_condition_m": 10,
+      "target_distance_m": 15.0541351,
+      "target_center_xyz": [
+        -1.5,
+        2.05153942,
+        -14.7541351
+      ],
+      "target_radius_m": 0.65,
+      "impact_xyz": [
+        -1.5,
+        2.05153942,
+        -14.7541351
+      ],
+      "ref_csv": "wall_10_P4_attempt_020_reference_ball.csv",
+      "ref_sha256": "322f55b0312a590a83b1cda7e7b036974f690e6f8ec0be35915308d6ee327c1f",
+      "flight_time_s": 1.019999597221613,
+      "release_xyz": [
+        -1.5,
+        2.7180707454681396,
+        -0.8236488699913025
+      ],
+      "release_velocity_xyz": [
+        0.0,
+        4.336565971374512,
+        -13.902118682861328
+      ],
+      "source": {
+        "attempt": "P4_attempt_020",
+        "participant": "P4",
+        "controller_csv": "P4/attempt_020/P4_attempt_020_controller.csv",
+        "release_csv": "P4/attempt_020/P4_attempt_020_release_vector.csv",
+        "release_json": "P4/attempt_020/release_reference.json",
+        "original_ucm_column": "1",
+        "workbook_trial": "5",
+        "camera_s": "1.3800000000000001",
+        "camera_frame": "345",
+        "controller_sha256": "112e85a2e7aa370430dc7ac6e1427a89c8bba09075bfc804395c8cbc15b2246a",
+        "release_sha256": "c8a8298c2fe16eca6918e95564b72680bbb9108bf2b12e0e328a3e0c586d3f67",
+        "clock_sha256": "6c3629f31e6e17a6537810e06e3d14163d25c54b114342d41d273dfeb4b403ba",
+        "source_distance_m": "10",
+        "release_s": "0.3319670778306428",
+        "release_speed_mps": "14.56278504287442",
+        "release_angle_deg": "17.324560084215342",
+        "hand_last_50ms_forward_m": "0.5121236",
+        "hand_last_vy_mps": "0.3585169",
+        "hand_last_vz_mps": "13.2934490",
+        "hand_peak_speed_mps_checked": "13.3261185",
+        "hand_release_before_ms_checked": "12.522633",
+        "hand_to_release_gap_ms": "12.522633386198356"
+      },
+      "same_condition_wall_candidates_1_5_to_3_m": 73
+    },
+    {
+      "task": "wall_far",
+      "surface": "wall",
+      "source_condition_m": 15,
+      "target_distance_m": 20.7755955,
+      "target_center_xyz": [
+        -1.5,
+        2.48406076,
+        -20.4755955
+      ],
+      "target_radius_m": 0.65,
+      "impact_xyz": [
+        -1.5,
+        2.48406076,
+        -20.4755955
+      ],
+      "ref_csv": "wall_15_P4_attempt_054_reference_ball.csv",
+      "ref_sha256": "43d69a3de746c2c3378857ab676fa29684e86155636d68b846370eb303112a03",
+      "flight_time_s": 1.339999470859766,
+      "release_xyz": [
+        -1.5,
+        2.8694751262664795,
+        -0.739131510257721
+      ],
+      "release_velocity_xyz": [
+        0.0,
+        6.2807159423828125,
+        -14.909577369689941
+      ],
+      "source": {
+        "attempt": "P4_attempt_054",
+        "participant": "P4",
+        "controller_csv": "P4/attempt_054/P4_attempt_054_controller.csv",
+        "release_csv": "P4/attempt_054/P4_attempt_054_release_vector.csv",
+        "release_json": "P4/attempt_054/release_reference.json",
+        "original_ucm_column": "16",
+        "workbook_trial": "64",
+        "camera_s": "2.12",
+        "camera_frame": "530",
+        "controller_sha256": "ddc80c6b4bac1b3ec05ec5ac9fe794e1c0255fdbce17b5066b891e43f70123c8",
+        "release_sha256": "3a03d4b8891f3aaa3fd2f9247c5ccde69d8ba3802a9a1bc3015dbd1f396c6868",
+        "clock_sha256": "f9fb084e1e057bbd10a17a4a09b12398845b2e28b87b24fcc848c194bb50d6d5",
+        "source_distance_m": "15",
+        "release_s": "0.3760300794036381",
+        "release_speed_mps": "16.178469954571916",
+        "release_angle_deg": "22.8434432807789",
+        "hand_last_50ms_forward_m": "0.6447593",
+        "hand_last_vy_mps": "-4.4342812",
+        "hand_last_vz_mps": "12.8582839",
+        "hand_peak_speed_mps_checked": "14.9832414",
+        "hand_release_before_ms_checked": "14.918968",
+        "hand_to_release_gap_ms": "1.0300794036380845"
+      },
+      "same_condition_wall_candidates_1_5_to_3_m": 30
+    }
+  ]
+}

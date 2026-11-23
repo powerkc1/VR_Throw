@@ -43,7 +43,7 @@ public static class ThrowEvaluationPlayModeChecks
             if (manager != null && manager.Baseline == null) manager.LoadBaseline();
             Require(manager != null && manager.Baseline != null && manager.Baseline.Segments.Count == 2, "Baseline did not initialize in Play Mode");
             Require(!manager.Running && manager.Proposed == null, "Default scene manufactured Proposed output");
-            Require(manager.ball.Rigidbody.position == new Vector3(-1.207f, 1.075f, -1.376f), "Ball advanced while only displaying Baseline");
+            Require(manager.ball.Rigidbody.position == new Vector3(-1.5f, 1.075f, -1.376f), "Ball advanced while only displaying Baseline");
             var localPhysics = manager.ball.gameObject.scene.GetPhysicsScene();
             Require(localPhysics.IsValid() && localPhysics != Physics.defaultPhysicsScene, "Ball not isolated from default physics");
             Require(manager.visualizer.GetComponentsInChildren<LineRenderer>(true).Length == 2, "Baseline segment lines missing");
@@ -185,7 +185,7 @@ public static class ThrowEvaluationPlayModeChecks
         Require(mesh.subMeshCount == 2 && impact.GetComponent<Renderer>().sharedMaterials[1].color == visualizer.baselineColor,
             "Impact X does not use the original trajectory color");
         Require(mesh.normals.All(n => Vector3.Dot(n, Vector3.up) > 0.99f), "Impact mesh faces away from floor top");
-        var floor = manager.physicsEnvironment.Single(e => e.GetComponent<MeshCollider>() != null && e.layer == LayerMask.NameToLayer("Floor"));
+        var floor = manager.physicsEnvironment.Single(e => e.layer == LayerMask.NameToLayer("Floor"));
         var floorPlane = new Plane(floor.transform.up, floor.transform.position);
         Require(impact.position == floorPlane.ClosestPointOnPlane(manager.Baseline.Segments[1].Impact.Value.impactPosition)
             && Vector3.Dot(impact.up, floorPlane.normal) > 0.999f, "Impact ring anchor/orientation differs from floor");

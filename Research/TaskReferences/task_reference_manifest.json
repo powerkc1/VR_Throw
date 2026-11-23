@@ -1,0 +1,393 @@
+{
+  "version": 1,
+  "source": "Bennett, Thomas & Wilson (2024)",
+  "source_url": "https://osf.io/5aj3w/",
+  "evaluation_scene": "Assets/Scenes/ThrowEvaluation.unity",
+  "evaluation_scene_sha256": "13dfdb864dd7b400e9bf95e2aa6eafd5eef9594d4393498896d961e3cd7328ea",
+  "source_trial_count": 380,
+  "physics_runs": 1900,
+  "context": "Evaluation scene geometry, all signs solid, first contact",
+  "gravity_mps2": [
+    0,
+    -9.81,
+    0
+  ],
+  "fixed_step_s": 0.02,
+  "ball_radius_m": 0.075,
+  "mapping": {
+    "position": "x = lane center; y = measured py; z = 0.3 - measured pz",
+    "velocity": "(0, vy, -vz)",
+    "rotation": "identity",
+    "angular_velocity": "zero",
+    "limits": "Lateral ball state unobserved; not a reconstruction of the real full flight or release clock. No per-trial tuning or target movement."
+  },
+  "ranking": "Actual first collision and inside radius, review-free hand record, original wall distance if available, seven-joint alignment, then minimum target centre error. Floor 15 m favours a visibly rising, slower trajectory for 1.04 cm more error.",
+  "tasks": [
+    {
+      "task_id": "floor_05m",
+      "surface": "floor",
+      "distance_m": 5,
+      "target_center_xyz": [
+        -0.3,
+        0,
+        -4.7
+      ],
+      "target_radius_m": 0.65,
+      "candidate_count": 0,
+      "clean_candidate_count": 0,
+      "same_source_distance_count": null,
+      "status": "needs_data",
+      "nearest_floor_contacts": [
+        {
+          "attempt": "P1_attempt_012",
+          "contact_distance_m": 9.446362,
+          "error_m": 4.446362000000001,
+          "review": ""
+        },
+        {
+          "attempt": "P1_attempt_008",
+          "contact_distance_m": 9.450679000000001,
+          "error_m": 4.450679000000001,
+          "review": ""
+        },
+        {
+          "attempt": "P1_attempt_007",
+          "contact_distance_m": 9.452899,
+          "error_m": 4.452899,
+          "review": ""
+        },
+        {
+          "attempt": "P1_attempt_000",
+          "contact_distance_m": 9.48348,
+          "error_m": 4.48348,
+          "review": ""
+        },
+        {
+          "attempt": "P1_attempt_004",
+          "contact_distance_m": 9.662329000000001,
+          "error_m": 4.6623290000000015,
+          "review": ""
+        }
+      ]
+    },
+    {
+      "task_id": "floor_10m",
+      "surface": "floor",
+      "distance_m": 10,
+      "target_center_xyz": [
+        -0.3,
+        0,
+        -9.7
+      ],
+      "target_radius_m": 0.65,
+      "candidate_count": 17,
+      "clean_candidate_count": 17,
+      "same_source_distance_count": null,
+      "status": "ready",
+      "ref_csv": "floor_10m_P1_attempt_006_reference_ball.csv",
+      "ref_sha256": "02282acddaa4e3a29ca8dd9009e5b8020c464bb5d1e222596576497016c247d8",
+      "impact_source": "Unity Rigidbody first collision",
+      "impact_xyz": [
+        -0.3,
+        0.0,
+        -9.596588
+      ],
+      "impact_error_to_target_center_m": 0.10341199999999873,
+      "flight_time_s": 0.879999652504921,
+      "simulated_release_xyz": [
+        -0.30000001192092896,
+        2.435274362564087,
+        -0.7029659152030945
+      ],
+      "simulated_release_velocity_xyz": [
+        0.0,
+        1.5314618349075317,
+        -10.341423988342285
+      ],
+      "source": {
+        "attempt": "P1_attempt_006",
+        "participant": "P1",
+        "source_distance_m": 5,
+        "workbook_trial": 22,
+        "camera_frame": 276,
+        "camera_s": 2.304,
+        "release_s": 0.4800400846541687,
+        "controller_csv": "P1/attempt_006/P1_attempt_006_controller.csv",
+        "release_csv": "P1/attempt_006/P1_attempt_006_release_vector.csv",
+        "release_json": "P1/attempt_006/release_reference.json",
+        "controller_sha256": "ec9e52cb8dc9983743e3882e80dab4ca6ffbd3b489275e99c39d8c8276e9ed01",
+        "release_sha256": "4748dde19fd2e0f13fc6c8298cc85d3f2d3d87dc089dfb99d502c701d0a30f8b",
+        "clock_sha256": "f753e2e62cdcbaad7ca097b13af274b897b48d1621ecf572c3bc94716d14c27c",
+        "source_hand_pairing": "all_seven_joint_series",
+        "hand_z_travel_m": 1.56393,
+        "hand_last_forward_velocity_mps": 8.988004470437359,
+        "hand_peak_speed_mps": 9.069396236326895,
+        "hand_peak_speed_before_release_ms": 7.817862431946487,
+        "hand_peak_height_before_release_ms": 7.817862431946487,
+        "hand_to_release_gap_ms": 7.817862431946487,
+        "hand_ball_release_y_delta": 0.4882543600000002,
+        "hand_ball_release_z_delta": -0.23164406999999998,
+        "source_release_y": 2.43527436,
+        "source_release_z": 1.00296593,
+        "release_speed_mps": 10.454206114176937,
+        "release_angle_deg": 8.423710807294569
+      }
+    },
+    {
+      "task_id": "floor_15m",
+      "surface": "floor",
+      "distance_m": 15,
+      "target_center_xyz": [
+        -0.3,
+        0,
+        -14.7
+      ],
+      "target_radius_m": 0.65,
+      "candidate_count": 22,
+      "clean_candidate_count": 18,
+      "same_source_distance_count": null,
+      "selection_note": "P1_attempt_031 rises at 10.21 degrees and reaches the same target within 2.64 cm at 14.05 m/s. The nearest clean hit, P7_attempt_015, travels at 20.30 m/s and rises at 0.39 degrees.",
+      "status": "ready",
+      "ref_csv": "floor_15m_P1_attempt_031_reference_ball.csv",
+      "ref_sha256": "32064ddf366077f560700e1acb2fc64ec5b23c76b3056fcd0dfe875bab22f3cf",
+      "impact_source": "Unity Rigidbody first collision",
+      "impact_xyz": [
+        -0.3,
+        0.0,
+        -14.6736555
+      ],
+      "impact_error_to_target_center_m": 0.02634449999999866,
+      "flight_time_s": 1.019999597221613,
+      "simulated_release_xyz": [
+        -0.30000001192092896,
+        2.4654855728149414,
+        -0.8463289141654968
+      ],
+      "simulated_release_velocity_xyz": [
+        0.0,
+        2.490579843521118,
+        -13.827340126037598
+      ],
+      "source": {
+        "attempt": "P1_attempt_031",
+        "participant": "P1",
+        "source_distance_m": 10,
+        "workbook_trial": 46,
+        "camera_frame": 582,
+        "camera_s": 2.328,
+        "release_s": 0.4640476798130012,
+        "controller_csv": "P1/attempt_031/P1_attempt_031_controller.csv",
+        "release_csv": "P1/attempt_031/P1_attempt_031_release_vector.csv",
+        "release_json": "P1/attempt_031/release_reference.json",
+        "controller_sha256": "e4df31a1ede6e62c8abc81bce7014d6db39d0f1d0379416938459701556a16df",
+        "release_sha256": "2d1d7aa4ee20d44be714fb3859a1aadd23168eb2a3c21a5f38f042580d41e74d",
+        "clock_sha256": "d133a7dd35e6216de06cfb203f7ecdc18908239e5d1f64ac8949e553f2f16547",
+        "source_hand_pairing": "all_seven_joint_series",
+        "hand_z_travel_m": 1.7670700000000001,
+        "hand_last_forward_velocity_mps": 11.195387176916034,
+        "hand_peak_speed_mps": 12.1216387919915,
+        "hand_peak_speed_before_release_ms": 19.603235368556792,
+        "hand_peak_height_before_release_ms": 19.603235368556792,
+        "hand_to_release_gap_ms": 5.714346479667897,
+        "hand_ball_release_y_delta": 0.5439355699999997,
+        "hand_ball_release_z_delta": -0.3484310700000002,
+        "source_release_y": 2.46548557,
+        "source_release_z": 1.14632893,
+        "release_speed_mps": 14.049851351887067,
+        "release_angle_deg": 10.21063063523039
+      }
+    },
+    {
+      "task_id": "wall_05m",
+      "surface": "wall",
+      "distance_m": 5,
+      "target_center_xyz": [
+        -2.7,
+        1.7,
+        -4.7
+      ],
+      "target_radius_m": 0.65,
+      "candidate_count": 10,
+      "clean_candidate_count": 9,
+      "same_source_distance_count": 10,
+      "candidate_count_with_only_this_sign_enabled": 10,
+      "status": "ready",
+      "ref_csv": "wall_05m_P1_attempt_012_reference_ball.csv",
+      "ref_sha256": "d7be223af3cd49e564b61b26a880c59e6135435e4d64af232931189403633ebf",
+      "impact_source": "Unity Rigidbody first collision",
+      "impact_xyz": [
+        -2.7,
+        1.94576859,
+        -4.7
+      ],
+      "impact_error_to_target_center_m": 0.24576858999999995,
+      "flight_time_s": 0.3599998578429222,
+      "simulated_release_xyz": [
+        -2.700000047683716,
+        2.3926351070404053,
+        -0.8629009127616882
+      ],
+      "simulated_release_velocity_xyz": [
+        0.0,
+        0.451485276222229,
+        -11.193870544433594
+      ],
+      "source": {
+        "attempt": "P1_attempt_012",
+        "participant": "P1",
+        "source_distance_m": 5,
+        "workbook_trial": 41,
+        "camera_frame": 624,
+        "camera_s": 2.496,
+        "release_s": 0.46005223448060484,
+        "controller_csv": "P1/attempt_012/P1_attempt_012_controller.csv",
+        "release_csv": "P1/attempt_012/P1_attempt_012_release_vector.csv",
+        "release_json": "P1/attempt_012/release_reference.json",
+        "controller_sha256": "1835b16b80337a40b8352e7e478aeb923cfcdaf89760647a43fd0a56fec94f1e",
+        "release_sha256": "78a8e31830b2bb3478f9a3b7efc19401909d96afdcd5a52660cf2ad51bed3873",
+        "clock_sha256": "1d8553d3fe5a804ccdb4b47e8e98c2b1a61dee71fdf3b9cf25846c258512769c",
+        "source_hand_pairing": "all_seven_joint_series",
+        "hand_z_travel_m": 1.7422499999999999,
+        "hand_last_forward_velocity_mps": 8.266005110995422,
+        "hand_peak_speed_mps": 9.542252552716729,
+        "hand_peak_speed_before_release_ms": 15.607790036160418,
+        "hand_peak_height_before_release_ms": 29.49667892504926,
+        "hand_to_release_gap_ms": 1.7189011472715232,
+        "hand_ball_release_y_delta": 0.5106651100000001,
+        "hand_ball_release_z_delta": -0.32881907999999993,
+        "source_release_y": 2.39263511,
+        "source_release_z": 1.16290092,
+        "release_speed_mps": 11.202971776467912,
+        "release_angle_deg": 2.309673621791463
+      }
+    },
+    {
+      "task_id": "wall_10m",
+      "surface": "wall",
+      "distance_m": 10,
+      "target_center_xyz": [
+        -2.7,
+        2.2,
+        -9.7
+      ],
+      "target_radius_m": 0.65,
+      "candidate_count": 26,
+      "clean_candidate_count": 19,
+      "same_source_distance_count": 16,
+      "candidate_count_with_only_this_sign_enabled": 26,
+      "status": "ready",
+      "ref_csv": "wall_10m_P1_attempt_038_reference_ball.csv",
+      "ref_sha256": "6f2019539d7411f59be80e3fbd6cd553a59045af1f53e6897eded2beb8edbdf3",
+      "impact_source": "Unity Rigidbody first collision",
+      "impact_xyz": [
+        -2.7,
+        2.16405725,
+        -9.7
+      ],
+      "impact_error_to_target_center_m": 0.035942750000000245,
+      "flight_time_s": 0.6599997393786907,
+      "simulated_release_xyz": [
+        -2.700000047683716,
+        2.442934513092041,
+        -0.8785061240196228
+      ],
+      "simulated_release_velocity_xyz": [
+        0.0,
+        2.8015522956848145,
+        -13.80794906616211
+      ],
+      "source": {
+        "attempt": "P1_attempt_038",
+        "participant": "P1",
+        "source_distance_m": 10,
+        "workbook_trial": 75,
+        "camera_frame": 576,
+        "camera_s": 2.304,
+        "release_s": 0.4440474496790459,
+        "controller_csv": "P1/attempt_038/P1_attempt_038_controller.csv",
+        "release_csv": "P1/attempt_038/P1_attempt_038_release_vector.csv",
+        "release_json": "P1/attempt_038/release_reference.json",
+        "controller_sha256": "b4b7524a6319285a9e784298b4956957b74166f24a4e4471a5d7d1de3fc2382e",
+        "release_sha256": "3c5aeb5cf0c2fdf4ac6aaee5b8cce1e588507dbd70c1b6f48d4bf2ba392f8220",
+        "clock_sha256": "a352e2fee01a29f17474ab2dd7f4bd533814d7d06f7cebc0d8cf4df99a9c8327",
+        "source_hand_pairing": "all_seven_joint_series",
+        "hand_z_travel_m": 1.6966800000000002,
+        "hand_last_forward_velocity_mps": 12.385914991482561,
+        "hand_peak_speed_mps": 12.642343043818448,
+        "hand_peak_speed_before_release_ms": 13.491894123490333,
+        "hand_peak_height_before_release_ms": 13.491894123490333,
+        "hand_to_release_gap_ms": 13.491894123490333,
+        "hand_ball_release_y_delta": 0.5213245100000001,
+        "hand_ball_release_z_delta": -0.34784386,
+        "source_release_y": 2.44293451,
+        "source_release_z": 1.17850614,
+        "release_speed_mps": 14.089292133011833,
+        "release_angle_deg": 11.46928899718437
+      }
+    },
+    {
+      "task_id": "wall_15m",
+      "surface": "wall",
+      "distance_m": 15,
+      "target_center_xyz": [
+        -2.7,
+        2.7,
+        -14.7
+      ],
+      "target_radius_m": 0.65,
+      "candidate_count": 32,
+      "clean_candidate_count": 28,
+      "same_source_distance_count": 8,
+      "candidate_count_with_only_this_sign_enabled": 33,
+      "status": "ready",
+      "ref_csv": "wall_15m_P1_attempt_046_reference_ball.csv",
+      "ref_sha256": "cbe9f6ffa13b6541ec5ec316d1a13d82557f4d7d40efc9866b44856e36c2b8ad",
+      "impact_source": "Unity Rigidbody first collision",
+      "impact_xyz": [
+        -2.7,
+        2.77740169,
+        -14.7
+      ],
+      "impact_error_to_target_center_m": 0.07740168999999986,
+      "flight_time_s": 0.8399996683001518,
+      "simulated_release_xyz": [
+        -2.700000047683716,
+        2.511653423309326,
+        -0.8475260138511658
+      ],
+      "simulated_release_velocity_xyz": [
+        0.0,
+        4.444281578063965,
+        -16.83149528503418
+      ],
+      "source": {
+        "attempt": "P1_attempt_046",
+        "participant": "P1",
+        "source_distance_m": 15,
+        "workbook_trial": 34,
+        "camera_frame": 685,
+        "camera_s": 2.74,
+        "release_s": 0.41604143042560243,
+        "controller_csv": "P1/attempt_046/P1_attempt_046_controller.csv",
+        "release_csv": "P1/attempt_046/P1_attempt_046_release_vector.csv",
+        "release_json": "P1/attempt_046/release_reference.json",
+        "controller_sha256": "37c6aca9f8672c1e1559ca1872db84a00dece073a89b1381f18431a31a3d68de",
+        "release_sha256": "94537e1dc198e495f00784c38312c16304fe2242f28f817c2aaa78de0c4fc51b",
+        "clock_sha256": "0fef9b54902c43e7ebf810101c114d4546a9d61fe6e7eb43cc53043a468d85df",
+        "source_hand_pairing": "all_seven_joint_series",
+        "hand_z_travel_m": 1.53048,
+        "hand_last_forward_velocity_mps": 13.935439069942303,
+        "hand_peak_speed_mps": 14.23654827466021,
+        "hand_peak_speed_before_release_ms": 13.263652647824642,
+        "hand_peak_height_before_release_ms": 13.263652647824642,
+        "hand_to_release_gap_ms": 13.263652647824642,
+        "hand_ball_release_y_delta": 0.4800734200000001,
+        "hand_ball_release_z_delta": -0.32784397,
+        "source_release_y": 2.51165342,
+        "source_release_z": 1.14752603,
+        "release_speed_mps": 17.408356397420736,
+        "release_angle_deg": 14.791117840204352
+      }
+    }
+  ]
+}

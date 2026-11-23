@@ -30,6 +30,7 @@ public sealed class BallTrajectoryData
     public IReadOnlyList<BallFlightSegment> Segments { get; }
     // Evaluation-only provenance. Displayed in evaluation details, never exported to CSV.
     public string EstimatedImpactDetails { get; internal set; }
+    public bool IsSimulatedReference { get; internal set; }
 
     public BallTrajectoryData(string path, IEnumerable<BallTrajectorySample> source)
     {
@@ -75,10 +76,10 @@ public sealed class BallTrajectoryData
 public static class EvaluationFloorImpact
 {
     public static BallTrajectoryData Complete(BallTrajectoryData data, SphereCollider sphere,
-        Transform ballRoot, MeshCollider floor)
+        Transform ballRoot, Collider floor)
     {
         if (data == null || sphere == null || ballRoot == null || floor == null || !floor.enabled
-            || floor.isTrigger || floor.sharedMesh == null || !floor.sharedMesh.isReadable || data.Segments.Count != 1
+            || floor.isTrigger || data.Segments.Count != 1
             || data.EstimatedImpactDetails != null) return data;
         var flight = data.Segments[0];
         if (!flight.Release.releaseEvent || flight.Impact.HasValue || flight.EndedByRegrab) return data;
@@ -86,14 +87,21 @@ public static class EvaluationFloorImpact
         // timestamp. Segment ordering, not timestamp equality, detects Regrab.
         foreach (var sample in data.Samples)
             if (sample.impactEvent) return data;
-        var vertices = floor.sharedMesh.vertices;
-        if (vertices.Length == 0) return data;
         Vector3 normal = floor.transform.up.normalized;
-        Vector3 origin = floor.transform.TransformPoint(vertices[0]);
-        // Only a flat floor is eligible. A future thick/irregular floor must use its
-        // actual collision result, not an assumed y=0 plane.
-        foreach (var vertex in vertices)
-            if (Mathf.Abs(Vector3.Dot(normal, floor.transform.TransformPoint(vertex)-origin)) > 0.0001f) return data;
+        Vector3 origin;
+        if (floor is BoxCollider box)
+        {
+            origin = box.transform.TransformPoint(box.center + Vector3.up * (box.size.y * 0.5f));
+        }
+        else if (floor is MeshCollider mesh && mesh.sharedMesh != null && mesh.sharedMesh.isReadable)
+        {
+            var vertices = mesh.sharedMesh.vertices;
+            if (vertices.Length == 0) return data;
+            origin = mesh.transform.TransformPoint(vertices[0]);
+            foreach (var vertex in vertices)
+                if (Mathf.Abs(Vector3.Dot(normal, mesh.transform.TransformPoint(vertex) - origin)) > 0.0001f) return data;
+        }
+        else return data;
         Vector3 scale = sphere.transform.lossyScale;
         float radius = sphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
         Vector3 offset = Quaternion.Inverse(ballRoot.rotation)
@@ -111,6 +119,7 @@ public static class EvaluationFloorImpact
             Vector3 contact=center-normal*radius;
             // Reject crossings outside the finite collider, holes, or another surface.
             if (!floor.Raycast(new Ray(contact+normal,-normal),out var hit,2)
+                || Vector3.Dot(hit.normal, normal) < 0.999f
                 || Vector3.Distance(hit.point,contact)>0.001f) continue;
             var impact=b;
             impact.time=a.time+(b.time-a.time)*u;
@@ -143,8 +152,13 @@ public static class EvaluationCsv
 
     public static List<Dictionary<string, double>> Read(string path, string[] required, bool allowEqualTimes = false)
     {
-        var result = new List<Dictionary<string, double>>();
         using var reader = new StreamReader(path);
+        return Read(reader, path, required, allowEqualTimes);
+    }
+
+    internal static List<Dictionary<string, double>> Read(TextReader reader, string path, string[] required, bool allowEqualTimes)
+    {
+        var result = new List<Dictionary<string, double>>();
         string header = reader.ReadLine() ?? throw new InvalidDataException("Empty CSV: " + path);
         string[] columns = header.TrimStart('\uFEFF').Split(',');
         var names = new HashSet<string>();
