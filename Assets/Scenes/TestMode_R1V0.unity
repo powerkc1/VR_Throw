@@ -280,6 +280,9 @@ MonoBehaviour:
   scenario:
   - algorithm: {fileID: 1768256339}
     repetitions: 5
+  - algorithm: {fileID: 1768256335}
+    repetitions: 5
+  manualAlgorithmSelection: 1
   repetitionCount: 10
   nextTrialDelay: 3
   maxFlightSeconds: 10

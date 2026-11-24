@@ -46,7 +46,7 @@ public partial class ThrowTrialManager
         sessionOutputFolder = ThrowCsvStorage.CreateSessionFolder(sessionStartedAt, validationOutputRoot, sessionUid);
         sessionId = Path.GetFileName(sessionOutputFolder);
         ThrowCsvStorage.WriteNew(Path.Combine(sessionOutputFolder, "scenario.json"),
-            JsonUtility.ToJson(new SessionScenario { totalRepetitions = TotalRepetitions, blocks = sessionPlan }, true));
+            JsonUtility.ToJson(new SessionScenario { manualAlgorithmSelection = IsManualSession, totalRepetitions = TotalRepetitions, blocks = sessionPlan }, true));
     }
 
     private void LateUpdate() => ObserveCalibrationController();

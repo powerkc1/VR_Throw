@@ -34,14 +34,26 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     [Header("Session")]
     [Tooltip("Ordered algorithm blocks. Add/reorder any number of entries; repeated algorithms are allowed. Changes apply on the next session.")]
     [SerializeField] private List<ThrowScenarioBlock> scenario = new List<ThrowScenarioBlock>();
+    [Tooltip("Manual testing: repetitions are ignored; no automatic switch or finish. A single FourWay algorithm uses its own mode selector.")]
+    [SerializeField] private bool manualAlgorithmSelection;
+    public bool IsManualSession { get; private set; }
+    // The 2x2 scene uses one runtime algorithm; its selector exclusively owns B and its HUD.
+    public bool IsFourWayManualSession => IsManualSession && sessionAlgorithms.Length == 1 &&
+        sessionAlgorithms[0] is FourWayThrowAlgorithm;
+    public bool CanSwitchFourWayCondition(FourWayThrowAlgorithm algorithm) =>
+        IsFourWayManualSession && initialized && isActiveAndEnabled && !resetting && !trialActive &&
+        !calibrationPending && !referenceGenerating && Stage == ThrowTrialStage.WaitingForGrab &&
+        ball != null && !ball.IsHeld && IsParticipantInArea && throwController != null &&
+        algorithm != null && throwController.ActiveAlgorithmBehaviour == algorithm;
+    private string recordedConditionName;
+    private bool recordedPostCorrectionConfigured;
+    private int[] manualCompleted = Array.Empty<int>();
     // Compatibility for scenes saved before scenario blocks existed.
     [SerializeField, HideInInspector, Min(1)] private int repetitionCount = 10;
     [SerializeField, Min(0)] private float nextTrialDelay = 3f;
     [SerializeField, Min(1)] private float maxFlightSeconds = 10f;
     [SerializeField, Min(1)] private float maxRecordingHeldSeconds = 60f;
     [SerializeField] private bool startOnPlay = true;
-    [Tooltip("Free mode-selection practice. Keep running until stopped, rather than ending after scenario repetitions.")]
-    [SerializeField] private bool unlimitedPractice;
     [Header("Experiment area and interaction")]
     [SerializeField] private Transform participantHead;
     [Tooltip("Fixed scene reference for the allowed horizontal area. Defaults to the initial XR rig position.")]
@@ -68,7 +80,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     public ThrowTrialStage Stage { get; private set; } = ThrowTrialStage.Loading;
     public bool TrialActive => trialActive;
     public int CompletedTrials { get; private set; }
-    public int CurrentIteration => unlimitedPractice ? CompletedTrials + 1 : Mathf.Min(CompletedTrials + 1, TotalRepetitions);
+    public int CurrentIteration => IsManualSession ? CompletedTrials + 1 : Mathf.Min(CompletedTrials + 1, TotalRepetitions);
     public int TotalRepetitions { get; private set; }
     public int CurrentBlockIndex { get; private set; }
     public int CompletedInBlock { get; private set; }
@@ -81,6 +93,12 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     public CaptureReferenceTrajectory Reference { get; private set; }
     public bool canProcess => true;
     private InputAction recordAction;
+    private InputAction switchAlgorithmAction;
+    private bool switchPressValid;
+    private double switchPressedAt, unavailableNoticeUntil;
+    private bool lastHudCanSwitch, lastHudNotice;
+    private const double LongPressSeconds = 0.5;
+    public const string ManualHudCharacters = "현재 투척 방식 R0V0 R1V0 R1 ON OFF V1: / B 짧게 전환 길게 미구현 공 준비 후 가능 기준 궤적 생성 중 오류 테스트 조건 -";
     private bool initialized, trialActive, resetting, subscribed, filterRegistered;
     private int attemptIndex;
     private double phaseStarted, nextIterationAt;
@@ -106,17 +124,21 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     public const string ErrorInstruction = "실험 설정 확인이 필요합니다.\n담당자에게 알려주세요.";
     public const string AreaInstruction = "실험 범위를 벗어났습니다.\n처음 위치로 돌아와 주세요.";
     public const string AreaRetryInstruction = "실험 범위를 벗어나 기록을 중단했습니다.\n처음 위치로 돌아와 다시 진행하세요.";
-    public const string GuidanceCharacters = "0123456789 /().:A\n시행기록 저장 완료초 후 다음 시행을 시작합니다.실험 준비 중입니다." + GrabInstruction + ArmInstruction + ThrowInstruction + FlightInstruction + UnarmedInstruction + FlightTimeoutInstruction + HeldTimeoutInstruction + CompleteInstruction + ErrorInstruction + AreaInstruction + AreaRetryInstruction + CalibrationGrabInstruction + CalibrationThrowInstruction + ReferenceInstruction;
+    public const string GuidanceCharacters = "0123456789 /().:ABRV\n시행기록 저장 완료초 후 다음 시행을 시작합니다.실험 준비 중입니다." + GrabInstruction + ArmInstruction + ThrowInstruction + FlightInstruction + UnarmedInstruction + FlightTimeoutInstruction + HeldTimeoutInstruction + CompleteInstruction + ErrorInstruction + AreaInstruction + AreaRetryInstruction + CalibrationGrabInstruction + CalibrationThrowInstruction + ReferenceInstruction + "B: R0V0 R1V0 R0V1 R1V1" + ManualHudCharacters;
 
     private void Awake()
     {
         colorBlock = new MaterialPropertyBlock();
         recordAction = new InputAction("ArmThrowTrial", InputActionType.Button, "<XRController>{RightHand}/primaryButton");
+        switchAlgorithmAction = new InputAction("SwitchThrowAlgorithm", InputActionType.Button, "<XRController>{RightHand}/secondaryButton");
     }
     private void OnEnable()
     {
         recordAction.performed += OnRecordButton;
         recordAction.Enable();
+        switchAlgorithmAction.performed += OnSwitchAlgorithmPressed;
+        switchAlgorithmAction.canceled += OnSwitchAlgorithmReleased;
+        switchAlgorithmAction.Enable();
         if (initialized) Subscribe();
     }
     private void Start()
@@ -176,6 +198,11 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     {
         recordAction.performed -= OnRecordButton;
         recordAction.Disable();
+        switchAlgorithmAction.performed -= OnSwitchAlgorithmPressed;
+        switchAlgorithmAction.canceled -= OnSwitchAlgorithmReleased;
+        switchPressValid = false;
+        guidance?.SetAlgorithmStatus(null);
+        switchAlgorithmAction.Disable();
         if (subscribed && ball != null)
         {
             ball.GrabInteractable.selectEntered.RemoveListener(OnGrabbed);
@@ -207,6 +234,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         throwController?.SetManagedGrabDistance(0f);
         ball?.UnlockWaitingBall();
         recordAction?.Dispose();
+        switchAlgorithmAction?.Dispose();
         if (filterRegistered && ball != null && ball.GrabInteractable != null) ball.GrabInteractable.selectFilters.Remove(this);
         RestoreBallColor();
     }
@@ -223,6 +251,9 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         {
             if (!ValidDuration(nextTrialDelay, true) || !ValidDuration(maxFlightSeconds) || !ValidDuration(maxRecordingHeldSeconds)) throw new ArgumentException("Invalid session configuration.");
             SnapshotScenario();
+            switchPressValid = false;
+            unavailableNoticeUntil = 0;
+            if (!IsManualSession) guidance?.SetAlgorithmStatus(null);
             calibrationPending = calibrateBeforeScenario;
             calibrationAttemptIndex = -1;
             calibrationSample = null;
@@ -265,9 +296,13 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
                 algorithmObject = block.algorithm.gameObject.name, repetitions = block.repetitions,
                 algorithmSettings = JsonUtility.ToJson(block.algorithm) };
         }
+        IsManualSession = manualAlgorithmSelection;
+        if (IsManualSession)
+            foreach (var block in plan) block.repetitions = 0; // unlimited; scenario.json marks manual mode
         sessionPlan = plan;
         sessionAlgorithms = algorithms;
-        TotalRepetitions = total;
+        manualCompleted = new int[plan.Length];
+        TotalRepetitions = IsManualSession ? 0 : total;
     }
     private void ShowParticipantArea()
     {
@@ -330,7 +365,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         rb.WakeUp();
         ball.LockUntilGrabbed();
         // Advance only after saving the previous attempt and ending deferred XRI detach.
-        if (CompletedInBlock >= CurrentBlockRepetitions && CurrentBlockIndex + 1 < BlockCount)
+        if (!IsManualSession && CompletedInBlock >= CurrentBlockRepetitions && CurrentBlockIndex + 1 < BlockCount)
         {
             CurrentBlockIndex++;
             CompletedInBlock = 0;
@@ -342,6 +377,72 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         throwController.SetExperimentInteractionEnabled(true);
     }
     private void OnRecordButton(InputAction.CallbackContext _) => TryArmRecording();
+    private bool CanSwitchManualAlgorithm => IsManualSession && !IsFourWayManualSession && initialized && isActiveAndEnabled &&
+        !resetting && !trialActive && !calibrationPending && !referenceGenerating &&
+        Stage == ThrowTrialStage.WaitingForGrab && ball != null && !ball.IsHeld && IsParticipantInArea && BlockCount > 1;
+
+    private void OnSwitchAlgorithmPressed(InputAction.CallbackContext _)
+    {
+        switchPressValid = CanSwitchManualAlgorithm;
+        switchPressedAt = Time.realtimeSinceStartupAsDouble;
+    }
+    private void OnSwitchAlgorithmReleased(InputAction.CallbackContext _)
+    {
+        bool valid = switchPressValid && CanSwitchManualAlgorithm;
+        switchPressValid = false;
+        if (!valid) return;
+        if (Time.realtimeSinceStartupAsDouble - switchPressedAt >= LongPressSeconds)
+        {
+            // The redesigned V1 is not implemented. Never silently enable an older model.
+            unavailableNoticeUntil = Time.realtimeSinceStartupAsDouble + 2.5;
+            RefreshManualHud();
+            return;
+        }
+        unavailableNoticeUntil = 0;
+        TryCycleManualAlgorithm();
+    }
+
+    private void RefreshManualHud()
+    {
+        if (guidance == null) return;
+        if (!IsManualSession || IsFourWayManualSession || Stage == ThrowTrialStage.Stopped) { guidance.SetAlgorithmStatus(null); return; }
+        if (Stage == ThrowTrialStage.Error) { guidance.SetAlgorithmStatus("오류", recordingColor); return; }
+        if (referenceGenerating) { guidance.SetAlgorithmStatus("기준 궤적 생성 중", Color.white); return; }
+        if (resetting && Stage == ThrowTrialStage.Loading) { guidance.SetAlgorithmStatus("공 준비 중", Color.white); return; }
+        var algorithm = throwController != null ? throwController.ActiveAlgorithmBehaviour : null;
+        string label, flags;
+        Color color = Color.white;
+        if (algorithm is XriBaselineThrowAlgorithm) { label = "R0V0"; flags = "R1: OFF / V1: OFF"; }
+        else if (algorithm is R1V0ThrowAlgorithm) { label = "R1V0"; flags = "R1: ON / V1: OFF"; color = new Color(0.55f, 1f, 0.78f); }
+        else { label = $"조건 {CurrentBlockIndex + 1}"; flags = "R1: - / V1: -"; }
+        string hint = calibrationPending ? "테스트 투척" : !CanSwitchManualAlgorithm ? "공 준비 후 전환 가능" :
+            Time.realtimeSinceStartupAsDouble < unavailableNoticeUntil ? "V1 미구현" : "B 짧게: 전환 / 길게: V1 미구현";
+        guidance.SetAlgorithmStatus($"현재 투척 방식\n{label}\n{flags}\n{hint}", color);
+    }
+
+    // Only change the algorithm after the previous ball reset and before BeginThrow.
+    public bool TryCycleManualAlgorithm()
+    {
+        if (!CanSwitchManualAlgorithm) return false;
+        int next = (CurrentBlockIndex + 1) % BlockCount;
+        throwController.SetScenarioAlgorithm(sessionAlgorithms[next]);
+        CurrentBlockIndex = next;
+        CompletedInBlock = manualCompleted[next];
+        SetStage(ThrowTrialStage.WaitingForGrab, CurrentGrabInstruction, Color.white);
+        Debug.Log("[Manual Throw] " + sessionAlgorithms[next].GetType().Name, this);
+        return true;
+    }
+
+    private string ManualAlgorithmLabel()
+    {
+        if (sessionAlgorithms.Length == 0) return "";
+        var algorithm = sessionAlgorithms[CurrentBlockIndex];
+        if (algorithm is XriBaselineThrowAlgorithm) return "R0V0";
+        if (algorithm is R1V0ThrowAlgorithm) return "R1V0";
+        // Other configured algorithms are identified by their scenario index,
+        // not mislabelled as the new R/V models.
+        return $"{CurrentBlockIndex + 1} / {BlockCount}";
+    }
     public bool TryArmRecording()
     {
         if (Stage != ThrowTrialStage.WaitingForRecording || !ball.IsHeld || resetting || !IsParticipantInArea) return false;
@@ -361,6 +462,14 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             if (Directory.Exists(currentOutputFolder) || File.Exists(currentOutputFolder))
                 throw new IOException("Attempt output already exists: " + currentOutputFolder);
             Directory.CreateDirectory(currentOutputFolder);
+            // Capture the selected condition before recording; do not infer it from the
+            // legacy ThrowMode (all FourWay conditions share the same component).
+            var activeAlgorithm = throwController.ActiveAlgorithmBehaviour;
+            var conditionInfo = activeAlgorithm as IThrowConditionInfo;
+            recordedConditionName = conditionInfo?.ConditionName ??
+                (activeAlgorithm is XriBaselineThrowAlgorithm ? "R0V0" :
+                 activeAlgorithm is R1V0ThrowAlgorithm ? "R1V0" : null);
+            recordedPostCorrectionConfigured = conditionInfo?.PostCorrectionConfiguredForCondition ?? false;
             controllerRecorder.BeginTrial(currentTrialId, currentOutputFolder);
             ballRecorder.BeginTrial(currentTrialId, currentOutputFolder);
             trialActive = true;
@@ -411,6 +520,15 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     }
     private void Update()
     {
+        bool canSwitch = CanSwitchManualAlgorithm;
+        if (!canSwitch) switchPressValid = false;
+        bool notice = Time.realtimeSinceStartupAsDouble < unavailableNoticeUntil;
+        if (lastHudCanSwitch != canSwitch || lastHudNotice != notice)
+        {
+            lastHudCanSwitch = canSwitch;
+            lastHudNotice = notice;
+            RefreshManualHud();
+        }
         if (referenceGenerating) { UpdateReferenceGeneration(); return; }
         double now = Time.realtimeSinceStartupAsDouble;
         if (trialActive && !IsParticipantInArea)
@@ -445,9 +563,13 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
                 else BeginCooldown(message);
                 return;
             }
-            if (success) { CompletedTrials++; CompletedInBlock++; }
+            if (success)
+            {
+                CompletedTrials++; CompletedInBlock++;
+                if (IsManualSession) manualCompleted[CurrentBlockIndex] = CompletedInBlock;
+            }
             SetBallColor(finishedColor);
-            if (!unlimitedPractice && CompletedTrials >= TotalRepetitions)
+            if (!IsManualSession && CompletedTrials >= TotalRepetitions)
             {
                 throwController.SetExperimentInteractionEnabled(false);
                 ball.Rigidbody.isKinematic = true;
@@ -472,12 +594,10 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             return;
         }
         var block = sessionPlan[CurrentBlockIndex];
-        var conditionInfo = throwController.ActiveAlgorithmBehaviour as IThrowConditionInfo;
-        var metadata = new TrialMetadata { sessionId = sessionId, sessionUid = sessionUid, trialId = currentTrialId, iteration = CurrentIteration, attempt = attemptIndex, referenceSource = Reference.Source, referenceSha256 = Reference.Sha256, throwMode = conditionInfo?.ConditionName ?? throwController.Mode.ToString(),
-            condition = conditionInfo?.ConditionName, v1PostCorrectionEnabled = conditionInfo?.PostCorrectionConfiguredForCondition ?? false,
-            velocityInfo = conditionInfo?.LastVelocityInfo, outcome = outcome, timestampUtc = DateTime.UtcNow.ToString("O"),
+        var metadata = new TrialMetadata { manualAlgorithmSelection = IsManualSession, sessionId = sessionId, sessionUid = sessionUid, trialId = currentTrialId, iteration = CurrentIteration, attempt = attemptIndex, referenceSource = Reference.Source, referenceSha256 = Reference.Sha256, throwMode = throwController.Mode.ToString(), outcome = outcome, timestampUtc = DateTime.UtcNow.ToString("O"),
             scenarioBlock = CurrentBlockIndex + 1, blockIteration = CompletedInBlock + 1, blockRepetitions = block.repetitions,
             algorithmType = block.algorithmType, algorithmObject = block.algorithmObject,
+            conditionName = recordedConditionName, postCorrectionConfiguredForCondition = recordedPostCorrectionConfigured,
             algorithmFailureReason = outcome == "algorithm_cancel"
                 ? (throwController.ActiveAlgorithmBehaviour as IThrowAlgorithmDiagnostics)?.LastFailureReason : null };
         ThrowCsvStorage.WriteNew(Path.Combine(currentOutputFolder, "trial_metadata.json"), JsonUtility.ToJson(metadata, true));
@@ -494,14 +614,18 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     private string Progress()
     {
         if (calibrationPending) return "테스트 투척\n\n";
-        if (unlimitedPractice)
-        {
-            var selection = throwController.ActiveAlgorithmBehaviour as IThrowConditionInfo;
-            return $"자유 투척 {CompletedTrials + 1} | {selection?.ConditionName ?? "기본"}\n\n";
-        }
+        if (IsFourWayManualSession) return $"시행 {CompletedTrials}\n\n";
+        if (IsManualSession) return $"{ManualAlgorithmLabel()} / {CompletedTrials}\n" +
+            (Stage == ThrowTrialStage.WaitingForGrab && BlockCount > 1 ? "B: 다음\n\n" : "\n");
         return $"({CurrentBlockIndex + 1} / {BlockCount}) 시행 {Mathf.Min(CompletedInBlock + 1, CurrentBlockRepetitions)} / {CurrentBlockRepetitions}\n\n";
     }
-    private void SetStage(ThrowTrialStage stage, string message, Color color) { Stage = stage; guidance?.SetMessage(Progress() + message, color); }
+    private void SetStage(ThrowTrialStage stage, string message, Color color)
+    {
+        Stage = stage;
+        if (stage != ThrowTrialStage.WaitingForGrab) switchPressValid = false;
+        guidance?.SetMessage(Progress() + message, color);
+        RefreshManualHud();
+    }
     private void SetBallColor(Color color)
     {
         if (ballRenderers == null) return;
@@ -519,7 +643,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         Debug.LogException(error, this);
     }
     private static bool ValidDuration(float value, bool allowZero = false) => !float.IsNaN(value) && !float.IsInfinity(value) && (allowZero ? value >= 0 : value > 0);
-    [Serializable] private class TrialMetadata { public int layoutVersion = 2; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, condition, velocityInfo, outcome, timestampUtc, algorithmType, algorithmObject, algorithmFailureReason; public bool v1PostCorrectionEnabled; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
+    [Serializable] private class TrialMetadata { public int layoutVersion = 2; public bool manualAlgorithmSelection; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject, algorithmFailureReason, conditionName; public bool postCorrectionConfiguredForCondition; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
     [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings; }
-    [Serializable] private class SessionScenario { public int totalRepetitions; public SessionBlock[] blocks; }
+    [Serializable] private class SessionScenario { public bool manualAlgorithmSelection; public int totalRepetitions; public SessionBlock[] blocks; }
 }

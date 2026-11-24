@@ -279,13 +279,13 @@ MonoBehaviour:
   guidance: {fileID: 1723210004}
   scenario:
   - algorithm: {fileID: 1768256342}
-    repetitions: 9999
+    repetitions: 1
   repetitionCount: 10
   nextTrialDelay: 3
   maxFlightSeconds: 10
   maxRecordingHeldSeconds: 60
   startOnPlay: 1
-  unlimitedPractice: 1
+  manualAlgorithmSelection: 1
   participantHead: {fileID: 550181912}
   participantAreaCenter: {fileID: 1602566393}
   participantAreaRadius: 1.25
@@ -2271,7 +2271,7 @@ MonoBehaviour:
   ball: {fileID: 822471667}
   head: {fileID: 550181912}
   hudFont: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  hudLocalPosition: {x: -0.26, y: -0.25, z: 0.95}
+  hudLocalPosition: {x: 0.33, y: 0.25, z: 0.95}
   hudColor: {r: 0.6, g: 0.96, b: 1, a: 1}
 --- !u!4 &1768256337
 Transform:

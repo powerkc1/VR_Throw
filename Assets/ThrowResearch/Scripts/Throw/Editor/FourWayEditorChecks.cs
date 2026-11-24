@@ -16,11 +16,25 @@ public static class FourWayEditorChecks
     [MenuItem("Throw Research/2x2/Validate Scene and Synthetic V1")]
     public static void Run()
     {
+        CheckManualConditionMapping();
         CheckV1Synthetic();
         CheckSceneWiring();
         Debug.Log("[2x2 check] PASS: scene, condition mappings, V1 path/arm separation, " +
             "still-arm rejection, correction references and metadata practice mode. " +
             "Unity Play/Quest hardware validation remains necessary.");
+    }
+
+    private static void CheckManualConditionMapping()
+    {
+        foreach (FourWayThrowAlgorithm.Condition condition in Enum.GetValues(typeof(FourWayThrowAlgorithm.Condition)))
+        {
+            var shortPress = FourWayModeSelector.ConditionAfterPress(condition, 0.499);
+            var longPress = FourWayModeSelector.ConditionAfterPress(condition, 0.5);
+            Require((int)shortPress == ((int)condition ^ 1), "Short B must toggle only R1");
+            Require((int)longPress == ((int)condition ^ 2), "Long B must toggle only V1");
+            Require(FourWayModeSelector.ConditionAfterPress(shortPress, 0.1) == condition, "R1 toggle must be reversible");
+            Require(FourWayModeSelector.ConditionAfterPress(longPress, 1.0) == condition, "V1 toggle must be reversible");
+        }
     }
 
     private static void CheckV1Synthetic()
@@ -120,20 +134,29 @@ public static class FourWayEditorChecks
             Require(so.FindProperty("heldVisual").objectReferenceValue == visual, "Missing R1 visual");
             Require(so.FindProperty("ball").objectReferenceValue == controller.Ball, "Ball mismatch");
             var ui = new SerializedObject(selector);
-            Require(ui.FindProperty("algorithm").objectReferenceValue == combo, "B/X selector not wired");
+            Require(ui.FindProperty("algorithm").objectReferenceValue == combo, "Right-hand selector not wired");
             Require(ui.FindProperty("trialManager").objectReferenceValue == manager, "Selector must respect trial stage");
             var managerSO = new SerializedObject(manager);
-            Require(managerSO.FindProperty("unlimitedPractice").boolValue, "Practice should remain repeatable");
+            Require(managerSO.FindProperty("manualAlgorithmSelection").boolValue, "Practice should remain repeatable");
             var scenario = managerSO.FindProperty("scenario");
             Require(scenario.arraySize == 1 && scenario.GetArrayElementAtIndex(0)
                 .FindPropertyRelative("algorithm").objectReferenceValue == combo,
                 "Scenario needs one selectable FourWay algorithm");
-            foreach (FourWayThrowAlgorithm.Condition cond in Enum.GetValues(typeof(FourWayThrowAlgorithm.Condition)))
+            var originalCondition = combo.CurrentCondition;
+            var originalCorrection = combo.FollowThroughEnabled;
+            try
             {
-                combo.SetCondition(cond);
-                Require(combo.ConditionName == cond.ToString(), "Incorrect condition name " + cond);
+                foreach (FourWayThrowAlgorithm.Condition cond in Enum.GetValues(typeof(FourWayThrowAlgorithm.Condition)))
+                {
+                    combo.SetCondition(cond);
+                    Require(combo.ConditionName == cond.ToString(), "Incorrect condition name " + cond);
+                    combo.SetFollowThroughEnabled(true);
+                    Require(combo.PostCorrectionConfiguredForCondition == (((int)cond & 2) != 0), "Correction must be inactive for V0");
+                    combo.SetFollowThroughEnabled(false);
+                    Require(!combo.PostCorrectionConfiguredForCondition, "Correction OFF must apply to every condition");
+                }
             }
-            combo.SetCondition(FourWayThrowAlgorithm.Condition.R0V0);
+            finally { combo.SetCondition(originalCondition); combo.SetFollowThroughEnabled(originalCorrection); }
             Require(EditorBuildSettings.scenes.Any(x => x.enabled && x.path == ScenePath),
                 "2x2 scene must be enabled in build settings");
         }
