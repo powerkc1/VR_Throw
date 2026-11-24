@@ -1,4 +1,3 @@
-using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -10,16 +9,11 @@ public sealed class FourWayModeSelector : MonoBehaviour
     [SerializeField] private FourWayThrowAlgorithm algorithm;
     [SerializeField] private ThrowTrialManager trialManager;
     [SerializeField] private ThrowBall ball;
-    [SerializeField] private Transform head;
-    [SerializeField] private TMP_FontAsset hudFont;
-    [SerializeField] private Vector3 hudLocalPosition = new Vector3(0.33f, 0.25f, 0.95f);
-    [SerializeField] private Color hudColor = new Color(0.60f, 0.96f, 1f, 1f);
+    [SerializeField] private TrialParticipantGuidance guidance;
     public const double LongPressSeconds = 0.5;
     private InputAction modeAction, correctionAction;
-    private TextMeshPro hud;
-    private string previousDisplay;
     private bool pressValid;
-    private double pressedAt, pressedAtRealtime;
+    private double pressedAt;
     private InputDevice pressedDevice;
 
     private void Awake()
@@ -30,21 +24,7 @@ public sealed class FourWayModeSelector : MonoBehaviour
         correctionAction = new InputAction("ToggleV1FollowThrough", InputActionType.Button,
             "<XRController>{RightHand}/{Primary2DAxisClick}");
         correctionAction.AddBinding("<Keyboard>/x");
-        if (head == null && Camera.main != null) head = Camera.main.transform;
-        if (head == null) return;
-        var panel = new GameObject("2x2 Mode HUD (Right B / Stick)");
-        panel.transform.SetParent(head, false);
-        panel.transform.localPosition = hudLocalPosition;
-        panel.transform.localRotation = Quaternion.identity;
-        panel.transform.localScale = Vector3.one * 0.023f;
-        hud = panel.AddComponent<TextMeshPro>();
-        hud.rectTransform.sizeDelta = new Vector2(24f, 12f);
-        hud.fontSize = 2.1f;
-        hud.alignment = TextAlignmentOptions.TopLeft;
-        hud.textWrappingMode = TextWrappingModes.NoWrap;
-        hud.color = hudColor;
-        if (hudFont != null) hud.font = hudFont;
-        hud.gameObject.SetActive(false);
+
     }
 
     private void OnEnable()
@@ -62,13 +42,12 @@ public sealed class FourWayModeSelector : MonoBehaviour
         modeAction.canceled -= OnModeReleased;
         modeAction.Disable();
         correctionAction?.Disable();
-        if (hud != null) hud.gameObject.SetActive(false);
+        guidance?.SetFourWayMode(null, false, false);
     }
     private void OnDestroy()
     {
         modeAction?.Dispose();
         correctionAction?.Dispose();
-        if (hud != null) Destroy(hud.gameObject);
     }
 
     private bool CanSwitch => algorithm != null && ball != null && !ball.IsHeld &&
@@ -83,7 +62,6 @@ public sealed class FourWayModeSelector : MonoBehaviour
     {
         pressValid = CanSwitch;
         pressedAt = context.time;
-        pressedAtRealtime = Time.realtimeSinceStartupAsDouble;
         pressedDevice = context.control.device;
     }
 
@@ -119,28 +97,20 @@ public sealed class FourWayModeSelector : MonoBehaviour
             if (correctionAction.WasPressedThisFrame() && ((int)algorithm.CurrentCondition & 2) != 0)
                 algorithm.SetFollowThroughEnabled(!algorithm.FollowThroughEnabled);
         }
-        RefreshHud(ready);
+        RefreshGuidance();
     }
 
-    private void RefreshHud(bool ready)
+    private void RefreshGuidance()
     {
-        if (hud == null) return;
-        bool visible = algorithm != null && trialManager != null && trialManager.IsFourWayManualSession &&
-            trialManager.Stage != ThrowTrialStage.Stopped;
-        if (hud.gameObject.activeSelf != visible) hud.gameObject.SetActive(visible);
-        if (!visible) return;
-        bool r1 = ((int)algorithm.CurrentCondition & 1) != 0;
-        bool v1 = ((int)algorithm.CurrentCondition & 2) != 0;
-        string correction = !v1 ? "N/A (V0)" : algorithm.PostCorrectionConfiguredForCondition ? "ON" : "OFF";
-        string status = trialManager.Stage == ThrowTrialStage.Error ? "ERROR - check setup" :
-            trialManager.IsCalibrating ? "CALIBRATION: R0V0" : ready ? "READY" : "LOCKED - wait for ball";
-        if (ready && pressValid && modeAction.IsPressed())
-            status = Time.realtimeSinceStartupAsDouble - pressedAtRealtime >= LongPressSeconds ? "Release B: toggle V1" : "Release B: toggle R1";
-        string display = $"<size=140%><b>{(trialManager.IsCalibrating ? "R0V0" : algorithm.ConditionName)}</b></size>\n" +
-            $"R1: {(r1 && !trialManager.IsCalibrating ? "ON" : "OFF")}   V1: {(v1 && !trialManager.IsCalibrating ? "ON" : "OFF")}\n" +
-            $"Follow-through: {(trialManager.IsCalibrating ? "N/A (V0)" : correction)}\n" +
-            $"{status} | N: {trialManager.CompletedTrials}\n" +
-            "B short: R1 | hold: V1\nStick click: correction | A: rec";
-        if (previousDisplay != display) { hud.text = display; previousDisplay = display; }
+        if (guidance == null || algorithm == null || trialManager == null) return;
+        if (!trialManager.IsFourWayManualSession || trialManager.Stage == ThrowTrialStage.Stopped)
+        {
+            guidance.SetFourWayMode(null, false, false);
+            return;
+        }
+        bool calibration = trialManager.IsCalibrating;
+        bool v1 = !calibration && ((int)algorithm.CurrentCondition & 2) != 0;
+        guidance.SetFourWayMode(calibration ? "R0V0" : algorithm.ConditionName,
+            v1, v1 && algorithm.PostCorrectionConfiguredForCondition);
     }
 }

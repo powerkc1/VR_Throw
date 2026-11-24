@@ -136,6 +136,14 @@ public static class FourWayEditorChecks
             var ui = new SerializedObject(selector);
             Require(ui.FindProperty("algorithm").objectReferenceValue == combo, "Right-hand selector not wired");
             Require(ui.FindProperty("trialManager").objectReferenceValue == manager, "Selector must respect trial stage");
+            var guidance = all.OfType<TrialParticipantGuidance>().Single();
+            Require(ui.FindProperty("guidance").objectReferenceValue == guidance, "Use the existing instruction panel");
+            var guidanceSO = new SerializedObject(guidance);
+            var title = guidanceSO.FindProperty("modeLabel").objectReferenceValue as TMPro.TMP_Text;
+            var body = guidanceSO.FindProperty("message").objectReferenceValue as TMPro.TMP_Text;
+            Require(title != null && body != null && title.transform.parent == body.transform.parent,
+                "Mode title and instructions must share the existing panel");
+            Require(title.fontSize >= 100 && body.fontSizeMax >= 58, "Mode and guidance text should be readable");
             var managerSO = new SerializedObject(manager);
             Require(managerSO.FindProperty("manualAlgorithmSelection").boolValue, "Practice should remain repeatable");
             var scenario = managerSO.FindProperty("scenario");

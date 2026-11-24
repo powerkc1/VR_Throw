@@ -6,6 +6,17 @@ public class TrialParticipantGuidance : MonoBehaviour
 {
     [SerializeField] private TMP_Text message;
     [SerializeField] private Transform head;
+    // Optional title inside the existing Instruction panel (2x2 scene only).
+    [SerializeField] private TMP_Text modeLabel;
+
+    public void SetFourWayMode(string condition, bool correctionApplicable, bool correctionEnabled)
+    {
+        if (modeLabel == null) return;
+        string title = condition ?? "";
+        if (!string.IsNullOrEmpty(condition) && correctionApplicable)
+            title += correctionEnabled ? "  <size=56>F: ON</size>" : "  <size=56>F: OFF</size>";
+        if (modeLabel.text != title) modeLabel.text = title;
+    }
 
     private GameObject algorithmHud;
     private TMP_Text algorithmText;

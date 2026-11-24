@@ -37,7 +37,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     [Tooltip("Manual testing: repetitions are ignored; no automatic switch or finish. A single FourWay algorithm uses its own mode selector.")]
     [SerializeField] private bool manualAlgorithmSelection;
     public bool IsManualSession { get; private set; }
-    // The 2x2 scene uses one runtime algorithm; its selector exclusively owns B and its HUD.
+    // The 2x2 scene uses one runtime algorithm; its selector exclusively owns B and the guidance mode title.
     public bool IsFourWayManualSession => IsManualSession && sessionAlgorithms.Length == 1 &&
         sessionAlgorithms[0] is FourWayThrowAlgorithm;
     public bool CanSwitchFourWayCondition(FourWayThrowAlgorithm algorithm) =>
@@ -124,7 +124,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     public const string ErrorInstruction = "실험 설정 확인이 필요합니다.\n담당자에게 알려주세요.";
     public const string AreaInstruction = "실험 범위를 벗어났습니다.\n처음 위치로 돌아와 주세요.";
     public const string AreaRetryInstruction = "실험 범위를 벗어나 기록을 중단했습니다.\n처음 위치로 돌아와 다시 진행하세요.";
-    public const string GuidanceCharacters = "0123456789 /().:ABRV\n시행기록 저장 완료초 후 다음 시행을 시작합니다.실험 준비 중입니다." + GrabInstruction + ArmInstruction + ThrowInstruction + FlightInstruction + UnarmedInstruction + FlightTimeoutInstruction + HeldTimeoutInstruction + CompleteInstruction + ErrorInstruction + AreaInstruction + AreaRetryInstruction + CalibrationGrabInstruction + CalibrationThrowInstruction + ReferenceInstruction + "B: R0V0 R1V0 R0V1 R1V1" + ManualHudCharacters;
+    public const string GuidanceCharacters = "0123456789 /().:ABRV\n시행기록 저장 완료초 후 다음 시행을 시작합니다.실험 준비 중입니다." + GrabInstruction + ArmInstruction + ThrowInstruction + FlightInstruction + UnarmedInstruction + FlightTimeoutInstruction + HeldTimeoutInstruction + CompleteInstruction + ErrorInstruction + AreaInstruction + AreaRetryInstruction + CalibrationGrabInstruction + CalibrationThrowInstruction + ReferenceInstruction + "B: R0V0 R1V0 R0V1 R1V1" + ManualHudCharacters + "공을 잡아주세요. A 버튼: 녹화 중 / 투척하세요. F: ON OFF";
 
     private void Awake()
     {
@@ -614,7 +614,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     private string Progress()
     {
         if (calibrationPending) return "테스트 투척\n\n";
-        if (IsFourWayManualSession) return $"시행 {CompletedTrials}\n\n";
+        if (IsFourWayManualSession) return "";
         if (IsManualSession) return $"{ManualAlgorithmLabel()} / {CompletedTrials}\n" +
             (Stage == ThrowTrialStage.WaitingForGrab && BlockCount > 1 ? "B: 다음\n\n" : "\n");
         return $"({CurrentBlockIndex + 1} / {BlockCount}) 시행 {Mathf.Min(CompletedInBlock + 1, CurrentBlockRepetitions)} / {CurrentBlockRepetitions}\n\n";
@@ -623,6 +623,12 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     {
         Stage = stage;
         if (stage != ThrowTrialStage.WaitingForGrab) switchPressValid = false;
+        if (IsFourWayManualSession && !calibrationPending)
+        {
+            if (message == GrabInstruction) message = "공을 잡아주세요.";
+            else if (message == ArmInstruction) message = "A 버튼: 녹화";
+            else if (message == ThrowInstruction) message = "녹화 중 / 투척하세요.";
+        }
         guidance?.SetMessage(Progress() + message, color);
         RefreshManualHud();
     }
