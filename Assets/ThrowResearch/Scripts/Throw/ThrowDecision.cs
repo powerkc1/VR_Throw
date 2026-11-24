@@ -1,8 +1,9 @@
 public enum ThrowExecutionType
 {
-    XriNative,
-    OverrideState,
-    Cancel
+    XriNative = 0,
+    OverrideState = 1,
+    Cancel = 2,
+    XriNativeAtPose = 3
 }
 
 
@@ -22,6 +23,15 @@ public struct ThrowDecision
         };
     }
 
+
+    public static ThrowDecision XriNativeAtPose(UnityEngine.Vector3 position, UnityEngine.Quaternion rotation)
+    {
+        return new ThrowDecision
+        {
+            executionType = ThrowExecutionType.XriNativeAtPose,
+            state = new ThrowState(position, rotation, UnityEngine.Vector3.zero, UnityEngine.Vector3.zero)
+        };
+    }
 
     public static ThrowDecision Cancel()
     {

@@ -11,7 +11,13 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/Visualizer.unity
     guid: 6303f071085fbd1409d9c587f87e9509
+  - enabled: 0
+    path: Assets/Scenes/TestMode_R1V0.unity
+    guid: e867dee6bf574f8cbd949cfe5ac5ae62
   - enabled: 1
+    path: Assets/Scenes/TestMode_2x2.unity
+    guid: fe3e2f40e2ed49a0a2412f15ce7b0bf3
+  - enabled: 0
     path: Assets/Scenes/TestMode.unity
     guid: af6c6d4b3156dd2419e52e07b9263161
   m_configObjects:

@@ -40,6 +40,8 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     [SerializeField, Min(1)] private float maxFlightSeconds = 10f;
     [SerializeField, Min(1)] private float maxRecordingHeldSeconds = 60f;
     [SerializeField] private bool startOnPlay = true;
+    [Tooltip("Free mode-selection practice. Keep running until stopped, rather than ending after scenario repetitions.")]
+    [SerializeField] private bool unlimitedPractice;
     [Header("Experiment area and interaction")]
     [SerializeField] private Transform participantHead;
     [Tooltip("Fixed scene reference for the allowed horizontal area. Defaults to the initial XR rig position.")]
@@ -66,7 +68,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     public ThrowTrialStage Stage { get; private set; } = ThrowTrialStage.Loading;
     public bool TrialActive => trialActive;
     public int CompletedTrials { get; private set; }
-    public int CurrentIteration => Mathf.Min(CompletedTrials + 1, TotalRepetitions);
+    public int CurrentIteration => unlimitedPractice ? CompletedTrials + 1 : Mathf.Min(CompletedTrials + 1, TotalRepetitions);
     public int TotalRepetitions { get; private set; }
     public int CurrentBlockIndex { get; private set; }
     public int CompletedInBlock { get; private set; }
@@ -386,6 +388,13 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         if (resetting) return;
         if (Stage == ThrowTrialStage.WaitingForRecording) { BeginCooldown(UnarmedInstruction); return; }
         if (Stage != ThrowTrialStage.RecordingHeld) return;
+        // A failed R1 contact calculation is NOT a successful flight. Save
+        // the attempt with an explicit cancellation outcome and retry it.
+        if (ball.IsManagedCancellationPending)
+        {
+            FinishAttempt("algorithm_cancel", false, "릴리즈 추정 실패: 시행을 제외하고 다시 시도합니다.");
+            return;
+        }
         if (calibrationPending) calibrationSample.Release(controllerRecorder.ControllerTransform.position, Time.realtimeSinceStartupAsDouble);
         phaseStarted = Time.realtimeSinceStartupAsDouble;
         SetBallColor(flightColor);
@@ -438,7 +447,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             }
             if (success) { CompletedTrials++; CompletedInBlock++; }
             SetBallColor(finishedColor);
-            if (CompletedTrials >= TotalRepetitions)
+            if (!unlimitedPractice && CompletedTrials >= TotalRepetitions)
             {
                 throwController.SetExperimentInteractionEnabled(false);
                 ball.Rigidbody.isKinematic = true;
@@ -463,9 +472,14 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             return;
         }
         var block = sessionPlan[CurrentBlockIndex];
-        var metadata = new TrialMetadata { sessionId = sessionId, sessionUid = sessionUid, trialId = currentTrialId, iteration = CurrentIteration, attempt = attemptIndex, referenceSource = Reference.Source, referenceSha256 = Reference.Sha256, throwMode = throwController.Mode.ToString(), outcome = outcome, timestampUtc = DateTime.UtcNow.ToString("O"),
+        var conditionInfo = throwController.ActiveAlgorithmBehaviour as IThrowConditionInfo;
+        var metadata = new TrialMetadata { sessionId = sessionId, sessionUid = sessionUid, trialId = currentTrialId, iteration = CurrentIteration, attempt = attemptIndex, referenceSource = Reference.Source, referenceSha256 = Reference.Sha256, throwMode = conditionInfo?.ConditionName ?? throwController.Mode.ToString(),
+            condition = conditionInfo?.ConditionName, v1PostCorrectionEnabled = conditionInfo?.PostCorrectionConfiguredForCondition ?? false,
+            velocityInfo = conditionInfo?.LastVelocityInfo, outcome = outcome, timestampUtc = DateTime.UtcNow.ToString("O"),
             scenarioBlock = CurrentBlockIndex + 1, blockIteration = CompletedInBlock + 1, blockRepetitions = block.repetitions,
-            algorithmType = block.algorithmType, algorithmObject = block.algorithmObject };
+            algorithmType = block.algorithmType, algorithmObject = block.algorithmObject,
+            algorithmFailureReason = outcome == "algorithm_cancel"
+                ? (throwController.ActiveAlgorithmBehaviour as IThrowAlgorithmDiagnostics)?.LastFailureReason : null };
         ThrowCsvStorage.WriteNew(Path.Combine(currentOutputFolder, "trial_metadata.json"), JsonUtility.ToJson(metadata, true));
         LastTrialId = currentTrialId;
         LastOutputFolder = currentOutputFolder;
@@ -477,7 +491,16 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         throwController.SetExperimentInteractionEnabled(false);
         SetStage(ThrowTrialStage.Cooldown, reason, Color.white);
     }
-    private string Progress() => calibrationPending ? "테스트 투척\n\n" : $"({CurrentBlockIndex + 1} / {BlockCount}) 시행 {Mathf.Min(CompletedInBlock + 1, CurrentBlockRepetitions)} / {CurrentBlockRepetitions}\n\n";
+    private string Progress()
+    {
+        if (calibrationPending) return "테스트 투척\n\n";
+        if (unlimitedPractice)
+        {
+            var selection = throwController.ActiveAlgorithmBehaviour as IThrowConditionInfo;
+            return $"자유 투척 {CompletedTrials + 1} | {selection?.ConditionName ?? "기본"}\n\n";
+        }
+        return $"({CurrentBlockIndex + 1} / {BlockCount}) 시행 {Mathf.Min(CompletedInBlock + 1, CurrentBlockRepetitions)} / {CurrentBlockRepetitions}\n\n";
+    }
     private void SetStage(ThrowTrialStage stage, string message, Color color) { Stage = stage; guidance?.SetMessage(Progress() + message, color); }
     private void SetBallColor(Color color)
     {
@@ -496,7 +519,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         Debug.LogException(error, this);
     }
     private static bool ValidDuration(float value, bool allowZero = false) => !float.IsNaN(value) && !float.IsInfinity(value) && (allowZero ? value >= 0 : value > 0);
-    [Serializable] private class TrialMetadata { public int layoutVersion = 2; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
+    [Serializable] private class TrialMetadata { public int layoutVersion = 2; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, condition, velocityInfo, outcome, timestampUtc, algorithmType, algorithmObject, algorithmFailureReason; public bool v1PostCorrectionEnabled; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
     [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings; }
     [Serializable] private class SessionScenario { public int totalRepetitions; public SessionBlock[] blocks; }
 }
