@@ -869,6 +869,7 @@ GameObject:
   - component: {fileID: 822471666}
   - component: {fileID: 822471667}
   - component: {fileID: 822471668}
+  - component: {fileID: 822471669}
   m_Layer: 0
   m_Name: Ball
   m_TagString: Untagged
@@ -890,6 +891,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1468680788}
+  - {fileID: 822471671}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &822471663
@@ -978,7 +980,7 @@ MonoBehaviour:
   m_StartingInteractionStrengthFilters: []
   m_AutoFindParentInteractableInHierarchy: 0
   m_ParentInteractableObject: {fileID: 0}
-  m_AttachTransform: {fileID: 0}
+  m_AttachTransform: {fileID: 822471671}
   m_SecondaryAttachTransform: {fileID: 0}
   m_UseDynamicAttach: 0
   m_MatchAttachPosition: 1
@@ -1101,6 +1103,56 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::R1HeldBallVisual
   visualAndColliderChild: {fileID: 1468680788}
+--- !u!114 &822471669
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 822471661}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0ea434d995f48b393523dc1ab4bd86d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::HeldBallHandPoseVisual
+  rightController: {fileID: 875172905}
+  palmNormalLocal: {x: -1, y: 0, z: 0}
+  fingersForwardLocal: {x: 0, y: 0, z: 1}
+  handLocalEuler: {x: 0, y: 0, z: 0}
+  handLocalOffset: {x: 0, y: 0, z: -0.05}
+  handColor: {r: 0.82, g: 0.6, b: 0.43, a: 1}
+  showGripCenter: 0
+--- !u!1 &822471670
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 822471671}
+  m_Layer: 0
+  m_Name: Grip Attach - 50mm Wristward
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &822471671
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 822471670}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0.6849315}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 822471662}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &823807501
 GameObject:
   m_ObjectHideFlags: 0
