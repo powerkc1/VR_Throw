@@ -3,8 +3,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Rendering;
 
-// Visual only. Fixed right-hand pose in the tracked controller frame.
-// Does not modify ball, interactor, R1, V1, or any throw state.
+// Controller-aligned hand. Optional R1 binding uses the same skinning geometry.
 [DefaultExecutionOrder(1100)]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(ThrowBall))]
@@ -24,6 +23,22 @@ public sealed class HeldBallHandPoseVisual : MonoBehaviour
     [Tooltip("Optional: show a small marker at the assumed grip center to compare with actual ball position.")]
     [SerializeField] private bool showGripCenter = false;
 
+    [Header("2x2 only - optional R1 link")]
+    [SerializeField] private R1VirtualMiddleFingerModel fingerModel;
+    private RightBallGripKinematics rig;
+    private Transform[] bones;
+    internal RightBallGripKinematics Rig => rig;
+    internal Vector3 GripOffset => handLocalOffset;
+    internal Quaternion Alignment
+    {
+        get
+        {
+            Vector3 n = palmNormalLocal.normalized;
+            Vector3 f = Vector3.ProjectOnPlane(fingersForwardLocal,n).normalized;
+            if (n.sqrMagnitude<.9f || f.sqrMagnitude<.9f) { n=Vector3.left; f=Vector3.forward; }
+            return Quaternion.LookRotation(n,f)*Quaternion.Euler(handLocalEuler);
+        }
+    }
     private ThrowBall ball;
     private Transform visualRoot;
     private Mesh mesh;
@@ -53,19 +68,18 @@ public sealed class HeldBallHandPoseVisual : MonoBehaviour
         bool visible = ball != null && ball.IsHeld && rightController != null;
         if (visible)
         {
-            Vector3 normal = palmNormalLocal.normalized;
-            Vector3 forward = Vector3.ProjectOnPlane(fingersForwardLocal, normal).normalized;
-            if (normal.sqrMagnitude < .9f || forward.sqrMagnitude < .9f)
-            {
-                normal = Vector3.left;
-                forward = Vector3.forward;
-            }
-            // Mesh local +Z = palm normal, +Y = fingers; -X = thumb.
-            // Default maps -X to controller +Y (thumb toward upper buttons).
-            Quaternion handAlignment = Quaternion.LookRotation(normal, forward);
             Quaternion q = rightController.rotation;
-            visualRoot.SetPositionAndRotation(rightController.position + q * handLocalOffset,
-                q * handAlignment * Quaternion.Euler(handLocalEuler));
+            visualRoot.SetPositionAndRotation(rightController.position + q * handLocalOffset, q * Alignment);
+            if (rig != null)
+            {
+                float opening = fingerModel != null && fingerModel.IsOpening ? fingerModel.Openness : 0f;
+                rig.Evaluate(opening);
+                for (int i=0; i<bones.Length; i++)
+                {
+                    bones[i].localPosition=rig.Positions[i];
+                    bones[i].localRotation=rig.Rotations[i];
+                }
+            }
             if (centerMarker != null) centerMarker.gameObject.SetActive(showGripCenter);
         }
         if (visualRoot.gameObject.activeSelf != visible) visualRoot.gameObject.SetActive(visible);
@@ -95,6 +109,12 @@ public sealed class HeldBallHandPoseVisual : MonoBehaviour
             mesh.triangles = indices;
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            if (fingerModel != null)
+            {
+                TextAsset rigData=Resources.Load<TextAsset>("ThrowResearch/RightBallGripRig");
+                if (rigData==null) throw new InvalidDataException("RightBallGripRig.bytes missing.");
+                rig=new RightBallGripKinematics(vertices,rigData.bytes);
+            }
         }
         // Reuse a shader already referenced by the original scene (avoids stripped shaders).
         var source = GetComponentInChildren<MeshRenderer>(true);
@@ -107,12 +127,37 @@ public sealed class HeldBallHandPoseVisual : MonoBehaviour
         if (material.HasProperty("_Color")) material.SetColor("_Color", handColor);
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .35f);
         if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
-        visualRoot = new GameObject("Right Hand - Controller Aligned Grip (visual only)").transform;
+        visualRoot = new GameObject("Right Hand - Controller Aligned Grip").transform;
         SceneManager.MoveGameObjectToScene(visualRoot.gameObject, gameObject.scene);
         visualRoot.gameObject.layer = gameObject.layer;
         visualRoot.gameObject.SetActive(false);
-        visualRoot.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-        var r = visualRoot.gameObject.AddComponent<MeshRenderer>();
+        Renderer r;
+        if (rig == null)
+        {
+            visualRoot.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            r=visualRoot.gameObject.AddComponent<MeshRenderer>();
+        }
+        else
+        {
+            bones=new Transform[RightBallGripKinematics.BoneCount];
+            var bind=new Matrix4x4[bones.Length];
+            for (int i=0; i<bones.Length; i++)
+            {
+                bones[i]=new GameObject("Grip bone "+i).transform;
+                bones[i].SetParent(visualRoot,false);
+                bones[i].localPosition=rig.Rest[i];
+                bind[i]=Matrix4x4.Translate(-rig.Rest[i]);
+            }
+            mesh.bindposes=bind;
+            mesh.boneWeights=rig.Weights;
+            var skin=visualRoot.gameObject.AddComponent<SkinnedMeshRenderer>();
+            skin.sharedMesh=mesh;
+            skin.bones=bones;
+            skin.rootBone=visualRoot;
+            skin.quality=SkinQuality.Bone4;
+            skin.localBounds=new Bounds(Vector3.zero,Vector3.one*.36f);
+            r=skin;
+        }
         r.sharedMaterial = material;
         r.shadowCastingMode = ShadowCastingMode.Off;
         r.receiveShadows = false;

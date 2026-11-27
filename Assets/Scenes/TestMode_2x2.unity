@@ -1122,6 +1122,7 @@ MonoBehaviour:
   handLocalOffset: {x: 0, y: 0, z: -0.05}
   handColor: {r: 0.82, g: 0.6, b: 0.43, a: 1}
   showGripCenter: 0
+  fingerModel: {fileID: 1768256338}
 --- !u!1 &822471670
 GameObject:
   m_ObjectHideFlags: 0
@@ -2347,6 +2348,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3fed20966d12441aace034e1cee4986d, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::R1VirtualMiddleFingerModel
+  alignedHand: {fileID: 822471669}
   pathDirectionLocal: {x: 0, y: 0, z: 1}
   palmCurlDirectionLocal: {x: 0, y: -1, z: 0}
   pathLengthMeters: 0.075
