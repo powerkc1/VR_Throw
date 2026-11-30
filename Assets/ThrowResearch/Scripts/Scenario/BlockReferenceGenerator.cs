@@ -10,12 +10,16 @@ using UnityEngine.SceneManagement;
 [Serializable]
 public sealed class BlockReferenceMetadata
 {
+    public string referenceId, sourceKind, sourceControllerCsv;
+    public bool hasGtSource;
     public string referenceMode, selection, startPlacement;
     public GtReleaseCandidate source;
     public Vector3 startPosition, originalVelocity, appliedVelocity, appliedAngularVelocity;
     public Vector3 targetCenter, predictedContact, gravity;
     public float fixedStepSeconds, radiusM, linearDamping, angularDamping, targetErrorM;
     public bool adjusted;
+    public Vector3 analyticalVelocity;
+    public float analyticalSpeedMps, analyticalElevationDeg, appliedSpeedMps, appliedElevationDeg;
 }
 
 // Reference generation owns an isolated physics scene. It never moves the live ball.
@@ -36,94 +40,119 @@ public static class BlockReferenceGenerator
         Vector3 aimedForward = Vector3.ProjectOnPlane(target.Center-start, Vector3.up).normalized;
         if (Vector3.Dot(aimedForward, target.Forward) < 0.1f)
             throw new ArgumentException("Calibrated release must be in front of the participant and before the target.");
-        var candidates = catalog.Candidates(block.distanceM, block.referenceId)
-            .Select(c => new { candidate = c, seed = SuggestedUpSpeed(c, start, target, simulation.Radius) })
-            .Where(c => float.IsFinite(c.seed))
-            .OrderBy(c => Mathf.Abs(c.seed - c.candidate.upSpeedMps))
-            .ThenBy(c => c.candidate.id, StringComparer.Ordinal).ToArray();
-        if (candidates.Length == 0) throw new ArgumentException("GT speed cannot reach this target from calibrated start.");
+        if (block.task == "floor" && block.referenceMode == "syntheticMinimum")
+            return GenerateFloor(block, target, start, aimedForward, liveBall, simulation, folder, out metadata);
+        if (block.task != "wall" || block.referenceMode != "measured")
+            throw new ArgumentException("Reference policy requires syntheticMinimum floor or measured GT wall.");
 
         Flight best = null;
         GtReleaseCandidate selected = null;
         Vector3 selectedVelocity = default;
         float bestScore = float.PositiveInfinity;
-        // Match the observed GT speed and angle as closely as possible while
-        // fitting the configured task. No claim of measured impact coordinates.
-        foreach (var item in candidates.Take(5))
+        // The measured planar GT velocity is rotated into the scene heading only.
+        // Neither its forward nor its upward component is fitted or scaled.
+        foreach (var c in catalog.Candidates(block.distanceM, block.referenceId).OrderBy(c => c.id, StringComparer.Ordinal))
         {
-            var c = item.candidate;
             Vector3 velocity = target.Forward * c.forwardSpeedMps + Vector3.up * c.upSpeedMps;
-            Flight flight;
-            if (block.referenceMode == "fitTarget")
-            {
-                float lo = item.seed - 2f, hi = item.seed + 2f;
-                Flight lower = simulation.Run(start, aimedForward * c.forwardSpeedMps + Vector3.up * lo);
-                Flight upper = simulation.Run(start, aimedForward * c.forwardSpeedMps + Vector3.up * hi);
-                if (lower == null || upper == null || SignedError(lower, target) > 0 || SignedError(upper, target) < 0)
-                    continue;
-                flight = null;
-                for (int i = 0; i < 18; i++)
-                {
-                    velocity = aimedForward * c.forwardSpeedMps + Vector3.up * ((lo+hi)*0.5f);
-                    flight = simulation.Run(start, velocity);
-                    if (flight == null) break;
-                    float signed = SignedError(flight, target);
-                    if (Mathf.Abs(signed) <= block.toleranceM && flight.HitWall == (block.task == "wall")) break;
-                    if (signed < 0) lo = velocity.y;
-                    else hi = velocity.y;
-                }
-                if (flight == null || flight.HitWall != (block.task == "wall") ||
-                    PlanarError(flight, target) > block.toleranceM) continue;
-            }
-            else
-                flight = simulation.Run(start, velocity);
-            if (flight == null) continue;
-            if (block.task == "wall" && !flight.HitWall) continue;
-            float score = block.referenceMode == "fitTarget"
-                ? Mathf.Abs(velocity.y-c.upSpeedMps)
-                : PlanarError(flight, target);
+            var flight = simulation.Run(start, velocity);
+            if (flight == null || !flight.HitWall) continue;
+            float score = PlanarError(flight, target);
             if (score >= bestScore) continue;
             best = flight;
             selected = c;
             selectedVelocity = velocity;
             bestScore = score;
         }
-
-        if (best == null) throw new InvalidOperationException("No GT reference met the task constraints. Check calibration, catalog or tolerance.");
-        Directory.CreateDirectory(folder);
-        string path = Path.Combine(folder, block.id + "_reference_ball.csv");
-        string csv = Export(best);
-        ThrowCsvStorage.WriteNew(path, csv);
-        metadata = new BlockReferenceMetadata
-        {
-            source = selected, referenceMode = block.referenceMode,
-            selection = block.referenceMode == "fitTarget"
-                ? "minimum vertical velocity adjustment among five analytically ranked recorded-hit GT candidates; horizontal heading aimed from calibrated release to target"
-                : "minimum simulated target error among five analytically ranked recorded-hit GT candidates",
-            startPlacement = "calibration midpoint of peak and release controller position (GT position not imposed)",
-            startPosition = start, originalVelocity = target.Forward * selected.forwardSpeedMps + Vector3.up * selected.upSpeedMps,
-            appliedVelocity = selectedVelocity, appliedAngularVelocity = Vector3.zero,
-            targetCenter = target.Center, predictedContact = best.Contact,
-            targetErrorM = PlanarError(best, target), gravity = Physics.gravity,
-            fixedStepSeconds = Step, radiusM = simulation.Radius,
-            linearDamping = liveBall.Rigidbody.linearDamping, angularDamping = liveBall.Rigidbody.angularDamping,
-            adjusted = Vector3.Distance(selectedVelocity,
-                target.Forward * selected.forwardSpeedMps + Vector3.up * selected.upSpeedMps) > 1e-5f
-        };
-        ThrowCsvStorage.WriteNew(Path.Combine(folder, block.id + "_reference_metadata.json"), JsonUtility.ToJson(metadata, true));
-        return CaptureReferenceTrajectory.Parse(csv, path);
+        if (best == null)
+            throw new InvalidOperationException("No unmodified GT vector reached the wall. Check calibrated start or GT reference ID.");
+        string directory = Path.GetDirectoryName(selected.sourceReleaseJson ?? "") ?? "";
+        metadata = BaseMetadata(block, target, start, liveBall, simulation, best, selectedVelocity);
+        metadata.referenceId = selected.id;
+        metadata.sourceKind = "gt";
+        metadata.hasGtSource = true;
+        metadata.source = selected;
+        metadata.sourceControllerCsv = Path.Combine(directory,
+            selected.participant + "_" + Path.GetFileName(directory) + "_controller.csv").Replace('\\', '/');
+        metadata.selection = "minimum simulated wall-plane error among all recorded-hit GT candidates; raw forward/up velocity preserved";
+        metadata.originalVelocity = selectedVelocity;
+        metadata.analyticalVelocity = selectedVelocity;
+        metadata.analyticalSpeedMps = selectedVelocity.magnitude;
+        metadata.analyticalElevationDeg = Elevation(selectedVelocity);
+        metadata.adjusted = false;
+        return Save(block, best, folder, metadata);
     }
 
-    private static float SuggestedUpSpeed(GtReleaseCandidate c, Vector3 start, ThrowTaskTarget target, float radius)
+    private static CaptureReferenceTrajectory GenerateFloor(ExperimentBlock block, ThrowTaskTarget target,
+        Vector3 start, Vector3 forward, ThrowBall ball, Simulation simulation, string folder,
+        out BlockReferenceMetadata metadata)
     {
-        Vector3 horizontal = Vector3.ProjectOnPlane(target.Center-start, Vector3.up);
-        float t = horizontal.magnitude / c.forwardSpeedMps;
-        if (target.Block.task == "wall")
-            t = (Vector3.Dot(horizontal, target.Forward)-radius) /
-                (c.forwardSpeedMps * Vector3.Dot(horizontal.normalized, target.Forward));
-        if (t <= Step) return float.NaN;
-        float height = target.Block.task == "wall" ? target.Center.y : target.FloorY + radius;
-        return (height-start.y)/t - 0.5f * Physics.gravity.y * t;
+        float distance = Vector3.ProjectOnPlane(target.Center-start, Vector3.up).magnitude;
+        // Sphere-center destination is one radius above the contact plane.
+        float height = start.y - (target.FloorY + simulation.Radius);
+        float hypotenuse = Mathf.Sqrt(distance*distance + height*height);
+        float speed = Mathf.Sqrt(-Physics.gravity.y * (hypotenuse-height));
+        float angle = Mathf.Atan2(distance, hypotenuse+height);
+        Vector3 direction = forward*Mathf.Cos(angle) + Vector3.up*Mathf.Sin(angle);
+        Vector3 seed = direction*speed;
+        // Keep this upward launch angle. Refine speed, not GT or participant gain,
+        // to account for Unity's integration, damping and sphere contact.
+        float lo = speed*.5f, hi = speed*1.2f;
+        var lower = simulation.Run(start, direction*lo);
+        var upper = simulation.Run(start, direction*hi);
+        if (lower == null || upper == null || SignedError(lower,target)>0 || SignedError(upper,target)<0)
+            throw new InvalidOperationException("Synthetic floor reference could not bracket target on the finite floor.");
+        Flight best = null;
+        Vector3 velocity = seed;
+        for (int i=0; i<24; i++)
+        {
+            velocity = direction*((lo+hi)*.5f);
+            best = simulation.Run(start,velocity);
+            if (best == null) throw new InvalidOperationException("Synthetic reference left the finite floor.");
+            float error = SignedError(best,target);
+            if (PlanarError(best,target)<=block.toleranceM) break;
+            if (error<0) lo=velocity.magnitude;
+            else hi=velocity.magnitude;
+        }
+        if (best == null || PlanarError(best,target)>block.toleranceM)
+            throw new InvalidOperationException("Synthetic floor reference did not meet target tolerance.");
+        metadata = BaseMetadata(block,target,start,ball,simulation,best,velocity);
+        metadata.referenceId = block.id + "_synthetic";
+        metadata.sourceKind = "synthetic";
+        metadata.hasGtSource = false;
+        metadata.selection = "minimum-speed analytical ballistic seed at calibrated height; fixed upward seed angle, speed refined in Unity physics (not a controller gain)";
+        metadata.analyticalVelocity = seed;
+        metadata.analyticalSpeedMps = speed;
+        metadata.analyticalElevationDeg = angle*Mathf.Rad2Deg;
+        metadata.adjusted = Vector3.Distance(seed,velocity)>1e-5f;
+        return Save(block,best,folder,metadata);
+    }
+
+    private static float Elevation(Vector3 velocity) => Mathf.Atan2(velocity.y,
+        Vector3.ProjectOnPlane(velocity,Vector3.up).magnitude)*Mathf.Rad2Deg;
+
+    private static BlockReferenceMetadata BaseMetadata(ExperimentBlock block, ThrowTaskTarget target,
+        Vector3 start, ThrowBall ball, Simulation simulation, Flight flight, Vector3 velocity) =>
+        new BlockReferenceMetadata
+        {
+            referenceMode = block.referenceMode,
+            startPlacement = "calibration midpoint of peak and release controller position (GT position not imposed)",
+            startPosition = start, appliedVelocity = velocity, appliedAngularVelocity = Vector3.zero,
+            appliedSpeedMps = velocity.magnitude, appliedElevationDeg = Elevation(velocity),
+            targetCenter = target.Center, predictedContact = flight.Contact,
+            targetErrorM = PlanarError(flight,target), gravity = Physics.gravity,
+            fixedStepSeconds = Step, radiusM = simulation.Radius,
+            linearDamping = ball.Rigidbody.linearDamping, angularDamping = ball.Rigidbody.angularDamping
+        };
+
+    private static CaptureReferenceTrajectory Save(ExperimentBlock block, Flight flight, string folder,
+        BlockReferenceMetadata metadata)
+    {
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder,block.id+"_reference_ball.csv");
+        string csv = Export(flight);
+        ThrowCsvStorage.WriteNew(path,csv);
+        ThrowCsvStorage.WriteNew(Path.Combine(folder,block.id+"_reference_metadata.json"),JsonUtility.ToJson(metadata,true));
+        return CaptureReferenceTrajectory.Parse(csv,path);
     }
 
     private static float SignedError(Flight flight, ThrowTaskTarget target)

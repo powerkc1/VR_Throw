@@ -6,13 +6,13 @@ using UnityEngine;
 [Serializable]
 public sealed class ExperimentScenarioConfig
 {
-    public int version = 1;
+    public int version = 2;
     public ExperimentBlock[] blocks = Array.Empty<ExperimentBlock>();
 
     public void Validate(ExperimentAlgorithmRegistry registry, GtReferenceCatalog catalog)
     {
-        if (version != 1 || blocks == null || blocks.Length == 0)
-            throw new ArgumentException("scenario.json requires version 1 and nonempty blocks.");
+        if (version != 2 || blocks == null || blocks.Length == 0)
+            throw new ArgumentException("scenario.json requires version 2 and nonempty blocks.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var block in blocks)
         {
@@ -30,12 +30,22 @@ public sealed class ExperimentScenarioConfig
                 !float.IsFinite(block.floorRadiusM) || block.floorRadiusM <= 0 ||
                 !float.IsFinite(block.toleranceM) || block.toleranceM < 0.001f)
                 throw new ArgumentException(block.id + ": invalid repetitions or target geometry.");
-            if (block.referenceMode != "fitTarget" && block.referenceMode != "measured")
-                throw new ArgumentException(block.id + ": referenceMode must be fitTarget or measured.");
+            if (block.referenceMode != (block.task == "floor" ? "syntheticMinimum" : "measured"))
+                throw new ArgumentException(block.id + ": floor requires syntheticMinimum; wall requires measured.");
             registry.Resolve(block.algorithmId);
-            catalog.Candidates(block.distanceM, block.referenceId).First();
+            if (block.task == "wall") catalog.Candidates(block.distanceM, block.referenceId).First();
         }
         checked { int total = blocks.Sum(b => b.repetitions); }
+    }
+
+    public bool UpgradeLegacy()
+    {
+        if (version != 1) return false;
+        if (blocks != null)
+            foreach (var block in blocks)
+                if (block != null) block.referenceMode = block.task == "floor" ? "syntheticMinimum" : "measured";
+        version = 2;
+        return true;
     }
 }
 
@@ -51,7 +61,7 @@ public sealed class ExperimentBlock
     public float targetSizeM = 1.2f;
     public float floorRadiusM = 0.65f;
     public string referenceId = "auto";
-    public string referenceMode = "fitTarget";
+    public string referenceMode = "syntheticMinimum";
     public float toleranceM = 0.03f;
 }
 

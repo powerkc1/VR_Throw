@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "blocks": [
     {
       "id": "physical_5m",
@@ -12,7 +12,7 @@
       "targetSizeM": 1.2,
       "floorRadiusM": 0.65,
       "referenceId": "auto",
-      "referenceMode": "fitTarget",
+      "referenceMode": "syntheticMinimum",
       "toleranceM": 0.03
     },
     {
@@ -26,7 +26,7 @@
       "targetSizeM": 1.2,
       "floorRadiusM": 0.65,
       "referenceId": "auto",
-      "referenceMode": "fitTarget",
+      "referenceMode": "measured",
       "toleranceM": 0.03
     },
     {
@@ -40,7 +40,7 @@
       "targetSizeM": 1.2,
       "floorRadiusM": 0.65,
       "referenceId": "auto",
-      "referenceMode": "fitTarget",
+      "referenceMode": "syntheticMinimum",
       "toleranceM": 0.03
     },
     {
@@ -54,7 +54,7 @@
       "targetSizeM": 1.2,
       "floorRadiusM": 0.65,
       "referenceId": "auto",
-      "referenceMode": "fitTarget",
+      "referenceMode": "measured",
       "toleranceM": 0.03
     },
     {
@@ -68,7 +68,7 @@
       "targetSizeM": 1.2,
       "floorRadiusM": 0.65,
       "referenceId": "auto",
-      "referenceMode": "fitTarget",
+      "referenceMode": "measured",
       "toleranceM": 0.03
     }
   ]

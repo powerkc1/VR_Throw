@@ -1815,7 +1815,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!54 &1654663740
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -2699,6 +2699,9 @@ GameObject:
   m_Component:
   - component: {fileID: 1912000021}
   - component: {fileID: 1768256338}
+  - component: {fileID: 1912000022}
+  - component: {fileID: 1912000023}
+  - component: {fileID: 1912000024}
   m_Layer: 0
   m_Name: Physical
   m_TagString: Untagged
@@ -2721,6 +2724,48 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1768256337}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1912000022
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912000020}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33babae4ed474556ae84f9d626917dac, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::StrokeReleaseThrowAlgorithm
+  releaseGrip: 0.2
+  maximumSpeedAssist: 0.27
+--- !u!114 &1912000023
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912000020}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4bcb264958714575b78754e6d44c2bec, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::PhysicalSpeedStrokeThrowAlgorithm
+  releaseGrip: 0.2
+  speedSource: {fileID: 1768256338}
+--- !u!114 &1912000024
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1912000020}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4bcb264958714575b78754e6d44c2bec, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::PhysicalSpeedStrokeThrowAlgorithm
+  releaseGrip: 0.2
+  speedSource: {fileID: 1900730106}
 --- !u!1 &1912000030
 GameObject:
   m_ObjectHideFlags: 0
@@ -2823,6 +2868,12 @@ MonoBehaviour:
     algorithm: {fileID: 1900730102}
   - id: PhysicPoR
     algorithm: {fileID: 1900730106}
+  - id: StrokeRelease
+    algorithm: {fileID: 1912000022}
+  - id: PhysicalSpeedStroke
+    algorithm: {fileID: 1912000023}
+  - id: PhysicPoRSpeedStroke
+    algorithm: {fileID: 1912000024}
 --- !u!114 &1912100003
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -112,7 +112,9 @@ public sealed class PhysicPoR : MonoBehaviour, IThrowAlgorithm,
         LastReleaseTime = crossing.Time;
         LastGripInterpolation = crossing.Interpolation;
         LastGripSampleCount = crossing.SampleCount;
-        if (!TryComputeLaunch(samples, firstIndex, releaseIndex, crossing, out var launch))
+        bool estimated = TryComputeLaunch(samples, firstIndex, releaseIndex, crossing, out var launch, out bool fallback);
+        UsedVelocityFallback = fallback;
+        if (!estimated)
         {
             LastFailureReason = "Invalid Physical PoR launch state";
             decision = ThrowDecision.Cancel();
@@ -137,14 +139,32 @@ public sealed class PhysicPoR : MonoBehaviour, IThrowAlgorithm,
         active = false;
     }
 
+    // A caller that already owns release detection can sample the same pre-gravity
+    // speed independently of this component's live detector and diagnostics.
+    internal bool TryGetReleaseSpeed(IReadOnlyList<ThrowMotionSample> samples, out float speed)
+    {
+        speed = 0f;
+        var speedDetector = GripPoRDetector.ForConfirmedGrab;
+        if (speedDetector.Observe(samples, gripReleaseThreshold, armGripThreshold, openingSearchSeconds,
+                maxSampleGapSeconds, gripPoRMode, out var crossing, out _) != GripPoRStatus.Found)
+            return false;
+
+        int first = Math.Max(0, samples.Count - WindowFrames);
+        if (!TryComputeLaunch(samples, first, samples.Count - 1, crossing, out var launch, out _))
+            return false;
+        speed = launch.velocity.magnitude;
+        return true;
+    }
+
     private bool TryComputeLaunch(
         IReadOnlyList<ThrowMotionSample> samples,
         int firstIndex,
         int releaseIndex,
         GripPoRCrossing crossing,
-        out ThrowState launch)
+        out ThrowState launch, out bool usedFallback)
     {
         launch = default;
+        usedFallback = false;
         ThrowMotionSample release = samples[releaseIndex];
         bool useOffset = offsetMode == OffsetMode.UseBallOffset;
         if (!IsFinite(release.ballPosition) || !IsValidRotation(release.ballRotation) ||
@@ -167,7 +187,7 @@ public sealed class PhysicPoR : MonoBehaviour, IThrowAlgorithm,
                 !TryGetReleaseVelocity(samples, fallbackStart, releaseIndex, localOffset, out Vector3 v1))
                 return false;
             velocity = Vector3.Lerp(v0, v1, u);
-            UsedVelocityFallback = true;
+            usedFallback = true;
         }
         if (!float.IsFinite(maxLaunchSpeed) || maxLaunchSpeed <= 0 || velocity.magnitude > maxLaunchSpeed)
             return false;

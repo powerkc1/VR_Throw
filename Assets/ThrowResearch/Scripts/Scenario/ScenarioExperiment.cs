@@ -35,6 +35,7 @@ public sealed class ScenarioExperiment : MonoBehaviour
         ThrowBall ball, TrialReferenceDisplay display, string sessionFolder, CaptureReferenceTrajectory current)
     {
         Result = null;
+        target.ClearImpact();
         if (preparedBlock == index) return current;
         var block = Config.blocks[index];
         anchor.y = floor.bounds.max.y;
@@ -52,6 +53,7 @@ public sealed class ScenarioExperiment : MonoBehaviour
         var impact = trajectory.Samples.LastOrDefault(s => s.impactEvent);
         if (!impact.impactEvent) throw new InvalidOperationException("Task result requires a recorded Impact event.");
         Result = target.Evaluate(impact.impactPosition);
+        target.ShowImpact(Result);
     }
 
     public void SaveTask(string folder, string outcome)
@@ -60,7 +62,9 @@ public sealed class ScenarioExperiment : MonoBehaviour
         var record = new TaskRecord
         {
             block = block, outcome = outcome, reference = ReferenceMetadata, result = Result,
-            referenceMeaning = block.referenceMode == "fitTarget" ? "GT-derived task-adjusted simulation" : "GT velocity at calibrated start"
+            referenceMeaning = ReferenceMetadata.hasGtSource
+                ? "Unscaled GT forward/up release velocity at calibrated start; measured flight/hand answer not provided"
+                : "Synthetic floor trajectory from minimum-speed ballistic seed, refined in Unity physics; no GT source"
         };
         ThrowCsvStorage.WriteNew(Path.Combine(folder, "task_metadata.json"), JsonUtility.ToJson(record, true));
     }

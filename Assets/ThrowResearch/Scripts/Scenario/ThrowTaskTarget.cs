@@ -21,12 +21,15 @@ public sealed class ThrowTaskTarget : MonoBehaviour
     private GameObject wall;
     private LineRenderer outline;
     private Material material;
+    private ScenarioDistanceGuide distanceGuide;
+    private ScenarioImpactMarker impactMarker;
     public const float WallThickness = 0.1f;
     public const float WallWidth = 60f;
     public const float WallHeight = 30f;
 
     public void Configure(ExperimentBlock block, Vector3 anchor, Vector3 forward, Material lineMaterial)
     {
+        ClearImpact();
         Block = block;
         FloorY = anchor.y;
         Forward = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
@@ -74,6 +77,8 @@ public sealed class ThrowTaskTarget : MonoBehaviour
                     (Right * Mathf.Cos(angle) + Forward * Mathf.Sin(angle)) * block.floorRadiusM);
             }
         }
+        if (distanceGuide == null) distanceGuide = gameObject.AddComponent<ScenarioDistanceGuide>();
+        distanceGuide.Configure(block, anchor, Forward, lineMaterial);
         Physics.SyncTransforms();
     }
 
@@ -81,6 +86,26 @@ public sealed class ThrowTaskTarget : MonoBehaviour
     {
         if (wall != null) wall.SetActive(false);
         if (outline != null) outline.gameObject.SetActive(false);
+        if (distanceGuide != null) distanceGuide.Hide();
+        ClearImpact();
+    }
+
+    public void ShowImpact(ThrowTaskResult result)
+    {
+        if (impactMarker == null)
+        {
+            var marker = new GameObject("Recorded impact marker");
+            marker.transform.SetParent(transform, false);
+            impactMarker = marker.AddComponent<ScenarioImpactMarker>();
+        }
+        bool onWall = result.surface == "wall";
+        impactMarker.Show(result.contactPosition, onWall ? -Forward : Vector3.up,
+            onWall ? Vector3.up : Forward, outline.sharedMaterial);
+    }
+
+    public void ClearImpact()
+    {
+        if (impactMarker != null) impactMarker.Hide();
     }
 
     public ThrowTaskResult Evaluate(Vector3 contact)
