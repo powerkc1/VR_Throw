@@ -25,7 +25,10 @@ public partial class ThrowTrialManager
     public const string CalibrationGrabInstruction = "테스트 투척\n공을 잡고 A 버튼을 눌러주세요.\n타겟을 향해 머리 위로 던져주세요.";
     public const string CalibrationThrowInstruction = "테스트 녹화 중\n타겟을 향해 머리 위로 던져주세요.";
     public const string ReferenceInstruction = "테스트 투척 완료\n기준 궤적을 생성하고 있습니다.\n잠시 기다려주세요.";
-    private string CurrentGrabInstruction => calibrationPending ? CalibrationGrabInstruction : GrabInstruction;
+    private const string AutoCalibrationGrabInstruction = "테스트 투척\n공을 잡아주세요.\n타겟을 향해 머리 위로 던져주세요.";
+    private string CurrentGrabInstruction => calibrationPending
+        ? (UsesSupportPushScenario ? AutoCalibrationGrabInstruction : CalibrationGrabInstruction)
+        : GrabInstruction;
 
     private void ValidateCalibration()
     {

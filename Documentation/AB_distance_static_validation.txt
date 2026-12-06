@@ -1,0 +1,54 @@
+PASS: TestMode_AB_2x2.unity unique local IDs
+PASS: TestMode_AB_2x2.unity no dangling local refs: []
+PASS: TestMode_AB_2x2_Scenario.unity unique local IDs
+PASS: TestMode_AB_2x2_Scenario.unity no dangling local refs: []
+PASS: TestMode.unity unique local IDs
+PASS: TestMode.unity no dangling local refs: []
+PASS: AB scene components retained
+PASS: only AB trial manager, selector, title and scene roots altered in copied scene: {9223372036854775807, 348042083, 1926000102, 1768256343}
+PASS: Scenario object and five components copied
+PASS: A/B serialized parameters byte-identical
+PASS: baseline component unchanged
+PASS: controller links unchanged
+PASS: floor matches TestMode
+PASS: impact recorder matches TestMode
+PASS: calibration and automatic scenario links
+PASS: automatic selector disabled; manual selector retained
+PASS: separate AB scenario config flag
+PASS: scenario references
+PASS: registry four IDs resolve one AB component
+PASS: 12 default blocks
+PASS: 120 default completed trials
+PASS: unique block IDs
+PASS: original wall distance order
+PASS: wall only, ten repetitions per block
+PASS: preserved original task settings: 5m_wall_A0B0
+PASS: preserved original task settings: 5m_wall_A1B0
+PASS: preserved original task settings: 5m_wall_A0B1
+PASS: preserved original task settings: 5m_wall_A1B1
+PASS: preserved original task settings: 10m_wall_A0B0
+PASS: preserved original task settings: 10m_wall_A1B0
+PASS: preserved original task settings: 10m_wall_A0B1
+PASS: preserved original task settings: 10m_wall_A1B1
+PASS: preserved original task settings: 15m_wall_A0B0
+PASS: preserved original task settings: 15m_wall_A1B0
+PASS: preserved original task settings: 15m_wall_A0B1
+PASS: preserved original task settings: 15m_wall_A1B1
+PASS: GT candidates exist for 5m wall
+PASS: GT candidates exist for 10m wall
+PASS: GT candidates exist for 15m wall
+PASS: asset GUIDs unique
+PASS: scenario component script GUID 1912100002
+PASS: scenario component script GUID 1912100003
+PASS: scenario component script GUID 1912100004
+PASS: scenario component script GUID 1912100005
+PASS: bundled AB JSON GUID correct
+PASS: new scene only enabled for build
+PASS: condition application after reset and before grab
+PASS: condition, task and AB diagnostic save paths present
+PASS: isolated config path and exact condition parsing
+PASS: reference reuse and hash guard code present (not runtime-tested)
+PASS: all original files retained
+PASS: only six intended original files modified; original scenes/config/GT unchanged
+PASS: AB release math, tracking, B updates, and diagnostic save code unchanged
+53 static checks passed. Unity import, C# compile, reference generation and Quest playback NOT tested.

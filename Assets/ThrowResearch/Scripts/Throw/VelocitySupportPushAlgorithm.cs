@@ -100,13 +100,18 @@ public sealed class VelocitySupportPushAlgorithm : MonoBehaviour, IThrowAlgorith
             (state & InputTrackingState.Position) != 0 && Finite(p);
         return new Sample { time = Now, p = p, valid = valid };
     }
+    private Report CreateParameterSnapshot(Condition value) => new Report { condition = value.ToString(), aWindow = aWindow, aCenter = aCenter, aSigma = aSigma,
+        aMaxDegrees = aMaxDegrees, aPitchLimit = aPitchLimit, aMinCoverage = aMinCoverage,
+        bGain = bGain, bMinSpeed = bMinSpeed, bLowSamples = bLowSamples, bMaxDuration = bMaxDuration,
+        bMaxAddedSpeed = bMaxAddedSpeed, maxSampleGap = maxSampleGap, maxControllerSpeed = maxControllerSpeed, minBallSpeed = minBallSpeed };
+
+    // Snapshot the configured block condition without changing the live component.
+    public string SnapshotScenarioSettings(Condition value) => JsonUtility.ToJson(CreateParameterSnapshot(value));
+
     public void BeginThrow()
     {
         Stop("new_grab");
-        report = new Report { condition = ConditionName, aWindow = aWindow, aCenter = aCenter, aSigma = aSigma,
-            aMaxDegrees = aMaxDegrees, aPitchLimit = aPitchLimit, aMinCoverage = aMinCoverage,
-            bGain = bGain, bMinSpeed = bMinSpeed, bLowSamples = bLowSamples, bMaxDuration = bMaxDuration,
-            bMaxAddedSpeed = bMaxAddedSpeed, maxSampleGap = maxSampleGap, maxControllerSpeed = maxControllerSpeed, minBallSpeed = minBallSpeed };
+        report = CreateParameterSnapshot(condition);
         pushCsv.Clear();
         pushCsv.AppendLine("realtime,release_relative_seconds,dt,controller_speed,valid,below_threshold_count,added_speed,cumulative_added_speed,ball_speed_before,ball_speed_after,status");
         samples.Clear(); holding = true; lowCount = 0;

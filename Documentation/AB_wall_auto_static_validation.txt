@@ -1,0 +1,7 @@
+PASS: 12 unique Wall blocks, 120 trials
+PASS: independent Python shuffle model, 1000 seeds, 999 unique orders, max attempts 5826; not C# RNG execution
+PASS: grab starts existing dual recorder lifecycle; A-button path preserved outside auto AB
+PASS: scoped calibration instruction
+PASS: runtime shuffle wiring, bounded retries, session snapshot
+PASS: only five original C# files changed; all original scenes, AB algorithm and settings unchanged
+Unity/C# compile, Quest runtime and recorder event timing NOT tested.

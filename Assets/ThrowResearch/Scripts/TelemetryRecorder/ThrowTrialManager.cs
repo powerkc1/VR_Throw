@@ -200,7 +200,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         originalLocomotionEnabled = locomotionProviders.Select(p => p.enabled).ToArray();
         // AB world-position differencing must not include virtual rig turning.
         // Preserve the original locomotion policy in all other scenes.
-        bool abSession = scenario.Any(block => block != null && block.algorithm is VelocitySupportPushAlgorithm);
+        bool abSession = UsesSupportPushScenario || scenario.Any(block => block != null && block.algorithm is VelocitySupportPushAlgorithm);
         foreach (var provider in locomotionProviders)
             if (abSession || (provider is not SnapTurnProvider && provider is not ContinuousTurnProvider)) provider.enabled = false;
     }
@@ -232,6 +232,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         }
         throwController?.SetExperimentInteractionEnabled(false);
         Stage = ThrowTrialStage.Stopped;
+        RefreshSupportPushScenarioHud();
     }
     private void OnDestroy()
     {
@@ -305,8 +306,13 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             algorithms[i] = block.algorithm;
             plan[i] = new SessionBlock { block = i + 1, algorithmType = block.algorithm.GetType().FullName,
                 algorithmObject = block.algorithm.gameObject.name, repetitions = block.repetitions,
-                algorithmSettings = JsonUtility.ToJson(block.algorithm) };
+                conditionName = ScenarioConditionName(i),
+                algorithmSettings = UsesSupportPushScenario && block.algorithm is VelocitySupportPushAlgorithm ab
+                    ? ab.SnapshotScenarioSettings(ExperimentScenarioLoader.ParseSupportPushCondition(ScenarioConditionName(i)))
+                    : JsonUtility.ToJson(block.algorithm) };
         }
+        if (UsesSupportPushScenario && manualAlgorithmSelection)
+            throw new InvalidOperationException("AB distance scenario requires automatic block progression; use the manual AB scene for toggles.");
         IsManualSession = manualAlgorithmSelection;
         if (IsManualSession)
             foreach (var block in plan) block.repetitions = 0; // unlimited; scenario.json marks manual mode
@@ -381,7 +387,12 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             CurrentBlockIndex++;
             CompletedInBlock = 0;
         }
-        try { PrepareScenarioReference(); }
+        try
+        {
+            if (UsesSupportPushScenario && !calibrationPending)
+                scenarioExperiment.ApplyAlgorithmCondition(CurrentBlockIndex, sessionAlgorithms[CurrentBlockIndex]);
+            PrepareScenarioReference();
+        }
         catch (Exception error) { resetting = false; Fail(error); yield break; }
         throwController.SetScenarioAlgorithm(calibrationPending ? throwController.BaselineAlgorithmBehaviour : sessionAlgorithms[CurrentBlockIndex]);
         RestoreBallColor();
@@ -389,7 +400,10 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         SetStage(ThrowTrialStage.WaitingForGrab, CurrentGrabInstruction, Color.white);
         throwController.SetExperimentInteractionEnabled(true);
     }
-    private void OnRecordButton(InputAction.CallbackContext _) => TryArmRecording();
+    private void OnRecordButton(InputAction.CallbackContext _)
+    {
+        if (!UsesSupportPushScenario) TryArmRecording();
+    }
     private bool CanSwitchManualAlgorithm => IsManualSession && !IsDedicatedSelectorSession && initialized && isActiveAndEnabled &&
         !resetting && !trialActive && !calibrationPending && !referenceGenerating &&
         Stage == ThrowTrialStage.WaitingForGrab && ball != null && !ball.IsHeld && IsParticipantInArea && BlockCount > 1;
@@ -501,6 +515,15 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         {
             calibrationSample = new ThrowCalibrationSample();
             ObserveCalibrationController();
+        }
+        if (UsesSupportPushScenario)
+        {
+            // selectEntered is the actual successful XRI grab, not a grip threshold.
+            // Reuse the existing guarded capture lifecycle; no A button required.
+            Stage = ThrowTrialStage.WaitingForRecording;
+            if (!TryArmRecording() && Stage != ThrowTrialStage.Error)
+                BeginCooldown(AreaRetryInstruction);
+            return;
         }
         SetBallColor(heldColor);
         SetStage(ThrowTrialStage.WaitingForRecording, ArmInstruction, heldColor);
@@ -658,6 +681,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         }
         guidance?.SetMessage(Progress() + message, color);
         RefreshManualHud();
+        RefreshSupportPushScenarioHud();
     }
     private void SetBallColor(Color color)
     {
@@ -677,6 +701,6 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     }
     private static bool ValidDuration(float value, bool allowZero = false) => !float.IsNaN(value) && !float.IsInfinity(value) && (allowZero ? value >= 0 : value > 0);
     [Serializable] private class TrialMetadata { public string algorithmId, taskType, referenceId, referenceSourceKind; public bool referenceHasGtSource; public float distanceM; public int layoutVersion = 3; public bool manualAlgorithmSelection; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject, algorithmFailureReason, conditionName; public bool postCorrectionConfiguredForCondition; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
-    [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings; }
+    [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings, conditionName; }
     [Serializable] private class SessionScenario { public bool manualAlgorithmSelection; public int totalRepetitions; public SessionBlock[] blocks; }
 }

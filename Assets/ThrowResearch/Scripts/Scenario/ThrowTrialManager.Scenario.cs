@@ -8,9 +8,27 @@ public partial class ThrowTrialManager
     [Header("External scenario")]
     [SerializeField] private ScenarioExperiment scenarioExperiment;
     private bool UsesExternalScenario => scenarioExperiment != null && scenarioExperiment.isActiveAndEnabled;
+    private bool UsesSupportPushScenario => UsesExternalScenario && scenarioExperiment.IsSupportPushScenario;
+
+    private string ScenarioConditionName(int index) => UsesSupportPushScenario
+        ? scenarioExperiment.Config.blocks[index].algorithmId : null;
+
+    private void RefreshSupportPushScenarioHud()
+    {
+        if (!UsesSupportPushScenario) return;
+        if (calibrationPending || Stage == ThrowTrialStage.Error || Stage == ThrowTrialStage.Stopped ||
+            Stage == ThrowTrialStage.Completed || scenarioExperiment.Config?.blocks == null ||
+            CurrentBlockIndex >= scenarioExperiment.Config.blocks.Length)
+        {
+            guidance?.SetFourWayMode(null, false, false);
+            return;
+        }
+        var block = scenarioExperiment.Config.blocks[CurrentBlockIndex];
+        guidance?.SetFourWayMode($"{block.algorithmId} / {block.distanceM:0}m {block.task.ToUpperInvariant()}", false, false);
+    }
     private string CurrentFlightInstruction => UsesExternalScenario && !calibrationPending &&
         scenarioExperiment.Config.blocks[CurrentBlockIndex].task == "wall"
-            ? "Waiting for target or floor impact." : FlightInstruction;
+            ? (UsesSupportPushScenario ? "타겟에 닿기를 기다리는 중입니다." : "Waiting for target or floor impact.") : FlightInstruction;
 
     private void PrepareScenarioReference()
     {

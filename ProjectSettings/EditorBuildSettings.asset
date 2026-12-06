@@ -20,9 +20,12 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/TestMode.unity
     guid: af6c6d4b3156dd2419e52e07b9263161
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/TestMode_AB_2x2.unity
     guid: c31da3040334431fb9088d396a1c2b91
+  - enabled: 1
+    path: Assets/Scenes/TestMode_AB_2x2_Scenario.unity
+    guid: 32708b50b08a4bafb2f50c54d98cfd26
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: ede2911dbfd7f4946bdbbebdba6c2963, type: 2}
