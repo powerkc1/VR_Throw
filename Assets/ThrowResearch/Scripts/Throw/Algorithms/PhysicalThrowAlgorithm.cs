@@ -73,7 +73,7 @@ public sealed class PhysicalThrowAlgorithm : MonoBehaviour, IThrowAlgorithm
             return false;
 
         // A failed estimate must not keep the ball held after the release input.
-        decision = TryComputeLaunch(samples, firstIndex, releaseIndex, out ThrowState launch)
+        decision = TryComputeLaunch(samples, releaseIndex, out ThrowState launch)
             ? ThrowDecision.Override(launch)
             : ThrowDecision.XriNative();
         active = false;
@@ -96,13 +96,14 @@ public sealed class PhysicalThrowAlgorithm : MonoBehaviour, IThrowAlgorithm
         return released;
     }
 
-    private bool TryComputeLaunch(
+    // The fit can also supply a launch magnitude without consuming this component's grab.
+    internal bool TryComputeLaunch(
         IReadOnlyList<ThrowMotionSample> samples,
-        int firstIndex,
         int releaseIndex,
         out ThrowState launch)
     {
         launch = default;
+        int firstIndex = Math.Max(0, releaseIndex + 1 - WindowFrames);
         ThrowMotionSample release = samples[releaseIndex];
         bool useOffset = offsetMode == OffsetMode.UseBallOffset;
         if (!IsFinite(release.ballPosition) || !IsValidRotation(release.ballRotation) ||

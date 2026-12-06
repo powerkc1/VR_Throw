@@ -181,6 +181,9 @@ internal struct GripPoRDetector
     private bool armed, observed;
     private double lastObservedTime;
 
+    // Use only when the caller owns the grab and needs the interpolation of this bracket.
+    internal static GripPoRDetector ForConfirmedGrab => new GripPoRDetector { armed = true };
+
     public GripPoRStatus Observe(IReadOnlyList<ThrowMotionSample> samples, double threshold, double arm,
         double openingSeconds, double maxGap, GripPoRMode mode, out GripPoRCrossing crossing, out string reason)
     {

@@ -620,7 +620,9 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             metadata.algorithmId = task.algorithmId;
             metadata.taskType = task.task;
             metadata.distanceM = task.distanceM;
-            metadata.referenceId = scenarioExperiment.ReferenceMetadata.source.id;
+            metadata.referenceId = scenarioExperiment.ReferenceMetadata.referenceId;
+            metadata.referenceSourceKind = scenarioExperiment.ReferenceMetadata.sourceKind;
+            metadata.referenceHasGtSource = scenarioExperiment.ReferenceMetadata.hasGtSource;
             scenarioExperiment.SaveTask(currentOutputFolder, outcome);
         }
         ThrowCsvStorage.WriteNew(Path.Combine(currentOutputFolder, "trial_metadata.json"), JsonUtility.ToJson(metadata, true));
@@ -674,7 +676,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         Debug.LogException(error, this);
     }
     private static bool ValidDuration(float value, bool allowZero = false) => !float.IsNaN(value) && !float.IsInfinity(value) && (allowZero ? value >= 0 : value > 0);
-    [Serializable] private class TrialMetadata { public string algorithmId, taskType, referenceId; public float distanceM; public int layoutVersion = 3; public bool manualAlgorithmSelection; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject, algorithmFailureReason, conditionName; public bool postCorrectionConfiguredForCondition; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
+    [Serializable] private class TrialMetadata { public string algorithmId, taskType, referenceId, referenceSourceKind; public bool referenceHasGtSource; public float distanceM; public int layoutVersion = 3; public bool manualAlgorithmSelection; public string sessionId, sessionUid, trialId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc, algorithmType, algorithmObject, algorithmFailureReason, conditionName; public bool postCorrectionConfiguredForCondition; public int iteration, attempt, scenarioBlock, blockIteration, blockRepetitions; }
     [Serializable] private class SessionBlock { public int block, repetitions; public string algorithmType, algorithmObject, algorithmSettings; }
     [Serializable] private class SessionScenario { public bool manualAlgorithmSelection; public int totalRepetitions; public SessionBlock[] blocks; }
 }
