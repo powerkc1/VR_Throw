@@ -45,6 +45,14 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         !calibrationPending && !referenceGenerating && Stage == ThrowTrialStage.WaitingForGrab &&
         ball != null && !ball.IsHeld && IsParticipantInArea && throwController != null &&
         algorithm != null && throwController.ActiveAlgorithmBehaviour == algorithm;
+    public bool IsSupportPushManualSession => IsManualSession && sessionAlgorithms.Length == 1 &&
+        sessionAlgorithms[0] is VelocitySupportPushAlgorithm;
+    public bool CanSwitchSupportPushCondition(VelocitySupportPushAlgorithm algorithm) =>
+        IsSupportPushManualSession && initialized && isActiveAndEnabled && !resetting && !trialActive &&
+        !calibrationPending && !referenceGenerating && Stage == ThrowTrialStage.WaitingForGrab &&
+        ball != null && !ball.IsHeld && IsParticipantInArea && throwController != null &&
+        algorithm != null && throwController.ActiveAlgorithmBehaviour == algorithm;
+    private bool IsDedicatedSelectorSession => IsFourWayManualSession || IsSupportPushManualSession;
     private string recordedConditionName;
     private bool recordedPostCorrectionConfigured;
     private int[] manualCompleted = Array.Empty<int>();
@@ -190,9 +198,11 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         foreach (var attach in attachControllers) attach.useManipulationInput = false;
         locomotionProviders = rig.GetComponentsInChildren<LocomotionProvider>(true);
         originalLocomotionEnabled = locomotionProviders.Select(p => p.enabled).ToArray();
-        // Keep the sample's configured turn mode available; block translation providers only.
+        // AB world-position differencing must not include virtual rig turning.
+        // Preserve the original locomotion policy in all other scenes.
+        bool abSession = scenario.Any(block => block != null && block.algorithm is VelocitySupportPushAlgorithm);
         foreach (var provider in locomotionProviders)
-            if (provider is not SnapTurnProvider && provider is not ContinuousTurnProvider) provider.enabled = false;
+            if (abSession || (provider is not SnapTurnProvider && provider is not ContinuousTurnProvider)) provider.enabled = false;
     }
     private void OnDisable()
     {
@@ -377,7 +387,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
         throwController.SetExperimentInteractionEnabled(true);
     }
     private void OnRecordButton(InputAction.CallbackContext _) => TryArmRecording();
-    private bool CanSwitchManualAlgorithm => IsManualSession && !IsFourWayManualSession && initialized && isActiveAndEnabled &&
+    private bool CanSwitchManualAlgorithm => IsManualSession && !IsDedicatedSelectorSession && initialized && isActiveAndEnabled &&
         !resetting && !trialActive && !calibrationPending && !referenceGenerating &&
         Stage == ThrowTrialStage.WaitingForGrab && ball != null && !ball.IsHeld && IsParticipantInArea && BlockCount > 1;
 
@@ -405,7 +415,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     private void RefreshManualHud()
     {
         if (guidance == null) return;
-        if (!IsManualSession || IsFourWayManualSession || Stage == ThrowTrialStage.Stopped) { guidance.SetAlgorithmStatus(null); return; }
+        if (!IsManualSession || IsDedicatedSelectorSession || Stage == ThrowTrialStage.Stopped) { guidance.SetAlgorithmStatus(null); return; }
         if (Stage == ThrowTrialStage.Error) { guidance.SetAlgorithmStatus("오류", recordingColor); return; }
         if (referenceGenerating) { guidance.SetAlgorithmStatus("기준 궤적 생성 중", Color.white); return; }
         if (resetting && Stage == ThrowTrialStage.Loading) { guidance.SetAlgorithmStatus("공 준비 중", Color.white); return; }
@@ -601,6 +611,8 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
             algorithmFailureReason = outcome == "algorithm_cancel"
                 ? (throwController.ActiveAlgorithmBehaviour as IThrowAlgorithmDiagnostics)?.LastFailureReason : null };
         ThrowCsvStorage.WriteNew(Path.Combine(currentOutputFolder, "trial_metadata.json"), JsonUtility.ToJson(metadata, true));
+        if (throwController.ActiveAlgorithmBehaviour is VelocitySupportPushAlgorithm ab)
+            ab.SaveDiagnostics(currentOutputFolder, outcome);
         LastTrialId = currentTrialId;
         LastOutputFolder = currentOutputFolder;
     }
@@ -614,7 +626,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     private string Progress()
     {
         if (calibrationPending) return "테스트 투척\n\n";
-        if (IsFourWayManualSession) return "";
+        if (IsDedicatedSelectorSession) return "";
         if (IsManualSession) return $"{ManualAlgorithmLabel()} / {CompletedTrials}\n" +
             (Stage == ThrowTrialStage.WaitingForGrab && BlockCount > 1 ? "B: 다음\n\n" : "\n");
         return $"({CurrentBlockIndex + 1} / {BlockCount}) 시행 {Mathf.Min(CompletedInBlock + 1, CurrentBlockRepetitions)} / {CurrentBlockRepetitions}\n\n";
@@ -623,7 +635,7 @@ public partial class ThrowTrialManager : MonoBehaviour, IXRSelectFilter
     {
         Stage = stage;
         if (stage != ThrowTrialStage.WaitingForGrab) switchPressValid = false;
-        if (IsFourWayManualSession && !calibrationPending)
+        if (IsDedicatedSelectorSession && !calibrationPending)
         {
             if (message == GrabInstruction) message = "공을 잡아주세요.";
             else if (message == ArmInstruction) message = "A 버튼: 녹화";

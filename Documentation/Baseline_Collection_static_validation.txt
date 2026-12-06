@@ -1,0 +1,23 @@
+Baseline collection static checks (source inspection and numerical reference checks; NOT Unity compilation or device test)
+PASS All original scene bytes preserved
+PASS All existing Throw algorithm C# source unchanged
+PASS Only intended original files changed
+PASS Native XRI wired directly
+PASS No A/B components or stale references
+PASS Collection mode enabled only in new scene
+PASS Build only collection scene
+PASS Build GUID matches new meta
+PASS Baseline native settings unchanged
+PASS 6 cue permutations per round
+PASS Every collection scenario uses native baseline
+PASS Synthetic guides isolated from historical references
+PASS Guides differ and stay inside original floor
+PASS Guide markers noncolliding
+PASS Early impact closes ball only, controller capture continues
+PASS Pre and post coverage both checked
+PASS Metadata contains actual release timestamp and cue
+PASS Legacy controller CSV schema retained outside collection
+PASS English cue glyphs available in selected font
+PASS No missing scene local component references
+PASS All scene script GUIDs resolve to project or known copied package references
+21/21 passed.

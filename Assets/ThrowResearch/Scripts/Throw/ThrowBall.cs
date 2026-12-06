@@ -19,6 +19,12 @@ public class ThrowBall : MonoBehaviour
     public bool IsManagedCancellationPending { get; private set; }
     // Fired only for live managed V1 OverrideState, AFTER deferred XRI detach.
     public event Action<ThrowState> ManagedThrowStateApplied;
+    // Opt-in observers used by the new AB scene only.
+    public event Action NativeDetachCompleted;
+    public event Action ManagedThrowInvalidated;
+    public event Action ManagedBallCollision;
+    private void OnCollisionEnter(Collision collision) => ManagedBallCollision?.Invoke();
+    private void OnCollisionStay(Collision collision) => ManagedBallCollision?.Invoke();
 
     // Keep the Rigidbody dynamic so XRI can restore a throwable state on detach.
     public void LockUntilGrabbed()
@@ -69,6 +75,7 @@ public class ThrowBall : MonoBehaviour
     public void CancelPendingThrow()
     {
         StopAllCoroutines();
+        ManagedThrowInvalidated?.Invoke();
         IsManagedCancellationPending = false;
         ClearR1Preview();
     }
@@ -87,6 +94,7 @@ public class ThrowBall : MonoBehaviour
     /// </summary>
     public void PrepareManagedGrab()
     {
+        ManagedThrowInvalidated?.Invoke();
         IsManagedCancellationPending = false;
         UnlockWaitingBall();
         GrabInteractable.throwOnDetach =
@@ -174,6 +182,12 @@ public class ThrowBall : MonoBehaviour
             true;
 
         interactor.EndManualInteraction();
+        if (NativeDetachCompleted != null) StartCoroutine(NotifyNativeDetach());
+    }
+    private IEnumerator NotifyNativeDetach()
+    {
+        yield return new WaitForEndOfFrame();
+        NativeDetachCompleted?.Invoke();
     }
 
 

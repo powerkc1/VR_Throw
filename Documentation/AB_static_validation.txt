@@ -1,0 +1,24 @@
+PASS: Original R1/V1 scene preserved byte-for-byte
+PASS: Only four original files changed: Assets/ThrowResearch/Scripts/TelemetryRecorder/ThrowTrialManager.cs, Assets/ThrowResearch/Scripts/Throw/ThrowBall.cs, Assets/ThrowResearch/Scripts/Throw/ThrowDecision.cs, ProjectSettings/EditorBuildSettings.asset
+PASS: All removed scene objects are legacy components only
+INFO: Changed scene document IDs: [822471661, 822471669, 1768256333, 1768256342, 1768256343, 1926000102]
+PASS: Original baseline component, grab policy, ball Rigidbody and XRI grab settings preserved
+PASS: Actual release rule = GripReleased, threshold 0.2
+PASS: All internal scene refs resolve (nonzero local fileIDs)
+PASS: A/B scene default and references
+PASS: Trial manager scenario and selector wired to AB
+PASS: Hand is display only
+PASS: SupportPushThrowAlgorithm script GUID matches scene
+PASS: SupportPushModeSelector script GUID matches scene
+PASS: New scene enabled, original scene preserved but disabled in build
+PASS: TestMode_AB_2x2.unity.meta new GUID unique
+PASS: SupportPushThrowAlgorithm.cs.meta new GUID unique
+PASS: SupportPushModeSelector.cs.meta new GUID unique
+PASS: SupportPushEditorChecks.cs.meta new GUID unique
+PASS: Reference math: 2,000 varied velocities, A speed/yaw and B no-lateral invariants
+PASS: Reference state: delayed onset, hysteresis, reverse stop and no restart
+PASS: Reference acceleration integration respects cumulative 4.0 m/s cap
+PASS: Reference conditions map independent A/B bits
+PASS: Strong B defaults and serialized scene values match
+
+21 static/reference checks passed. Unity Editor checks authored but NOT executed; actual compilation, XR detach, input and physics are unverified.
