@@ -14,6 +14,7 @@ public class ThrowEvaluationManager : MonoBehaviour
     public ControllerReplayAdapter replayAdapter;
     public ThrowMotionHistory history;
     public MonoBehaviour proposedAlgorithm;
+    public bool replayAsXriBaseline;
     public ThrowBall ball;
     public BallTelemetryRecorder ballRecorder;
     public BallTrajectoryVisualizer visualizer;
@@ -89,8 +90,16 @@ public class ThrowEvaluationManager : MonoBehaviour
     // Test harness override is intentionally not serialized or shown in the Inspector.
     private string replayOutputDirectoryOverride;
     private string groupOutputDirectory;
-    public string ProposedOutputDirectory => string.IsNullOrEmpty(replayOutputDirectoryOverride)
-        ? groupOutputDirectory ?? Path.Combine(Application.persistentDataPath, "ProposedTelemetry") : replayOutputDirectoryOverride;
+    public string ProposedOutputDirectory
+    {
+        get
+        {
+            string directory = replayOutputDirectoryOverride;
+            if (string.IsNullOrEmpty(directory))
+                directory = groupOutputDirectory ?? Path.Combine(Application.persistentDataPath, "ProposedTelemetry");
+            return replayAsXriBaseline ? Path.Combine(directory, "XriBaseline") : directory;
+        }
+    }
     private double runStartTime;
     private ThrowData controllerData;
     private IThrowAlgorithm algorithm;
@@ -273,7 +282,8 @@ public class ThrowEvaluationManager : MonoBehaviour
                 throw new InvalidOperationException("재생 속도와 최대 비행 시간은 유한한 양수여야 합니다.");
             if (Time.timeScale != 1 || !Mathf.Approximately(Time.fixedDeltaTime, 0.02f) || Physics.gravity != new Vector3(0, -9.81f, 0))
                 throw new InvalidOperationException("Capture와 같은 물리 조건이 필요합니다: Time Scale 1, Fixed Timestep 0.02초, 중력 (0,-9.81,0).");
-            algorithm = proposedAlgorithm as IThrowAlgorithm ?? throw new InvalidOperationException("IThrowAlgorithm을 구현한 알고리즘 컴포넌트를 연결해 주세요.");
+            algorithm = replayAsXriBaseline ? new XriBaselineReplay() :
+                proposedAlgorithm as IThrowAlgorithm ?? throw new InvalidOperationException("IThrowAlgorithm을 구현한 알고리즘 컴포넌트를 연결해 주세요.");
             controllerData = controllerData ?? controllerLoader.LoadPath(LoadedControllerPath);
             nextSample = 0;
             if (heldStartTime >= 0 && LoadedAttempt == null)

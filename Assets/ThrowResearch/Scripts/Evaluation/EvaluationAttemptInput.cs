@@ -4,7 +4,7 @@ using System;
 public sealed class EvaluationTrialMetadata
 {
     public string sessionId, referenceSource, referenceSha256, throwMode, outcome, timestampUtc;
-    public int iteration, attempt;
+    public int iteration, attempt, scenarioBlock;
     // Optional fields in newer captures; old captures leave conditionName empty.
     public string conditionName;
     public bool postCorrectionConfiguredForCondition;
