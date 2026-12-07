@@ -2333,6 +2333,24 @@ MonoBehaviour:
   ball: {fileID: 822471667}
   baseline: {fileID: 1768256335}
   handTransform: {fileID: 875172905}
+  useSigmoid: 1
+  sigmoidAMaxDegrees: 10
+  sigmoidACenter: 10.5
+  sigmoidAWidth: 2
+  sigmoidBMaxSpeed: 17
+  sigmoidBCenter: 0.3
+  sigmoidBWidth: 0.12
+  sigmoidBTau: 0.12
+  sigmoidBMaxAcceleration: 100
+  useMotionPattern: 0
+  allowDownwardSupport: 0
+  peakDirectionWindow: 0.05
+  directionIntercept: 4.4
+  directionSlope: 0.732
+  motionMaxDegrees: 15
+  realSpeedRatio: 1.23
+  pushCompletionLength: 0.65
+  motionSafetyCap: 12.5
   aWindow: 0.25
   aCenter: 2.9
   aSigma: 0.8

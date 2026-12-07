@@ -66,6 +66,15 @@ public static class SupportPushScenarioEditorChecks
                     b.toleranceM == expected.toleranceM, "original task parameters " + b.id);
                 var snapshot = JsonUtility.FromJson<VelocitySupportPushAlgorithm.Report>(ab.SnapshotScenarioSettings(condition));
                 Check(snapshot.condition == condition.ToString(), "block settings snapshot " + b.id);
+                // Sigmoid prototype parameters are inspectable; users can deliberately switch back to legacy modes.
+                if (snapshot.useSigmoid)
+                {
+                    Check(snapshot.algorithmVariant == "sigmoid_ab_v1", "sigmoid mode snapshot");
+                    Check(snapshot.sigmoidAMaxDegrees >= 0 && snapshot.sigmoidAWidth > 0 && snapshot.sigmoidACenter >= 0,
+                        "sigmoid A parameters");
+                    Check(snapshot.sigmoidBMaxSpeed > 0 && snapshot.sigmoidBWidth > 0 && snapshot.sigmoidBTau > 0 &&
+                        snapshot.sigmoidBCenter >= 0 && snapshot.sigmoidBMaxAcceleration > 0, "sigmoid B parameters");
+                }
             }
             for (int seed = 0; seed < 64; seed++)
             {
