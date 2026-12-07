@@ -72,6 +72,13 @@ public class ThrowController : MonoBehaviour
     }
     public XRBaseInputInteractor Interactor => interactor;
     public ThrowBall Ball => ball;
+    public void SetAvailableBall(ThrowBall next)
+    {
+        if (next == null || next == ball || (ball != null && ball.IsHeld)) return;
+        if (ball != null) ball.GrabInteractable.selectEntered.RemoveListener(OnBallGrabbed);
+        ball = next;
+        if (isActiveAndEnabled) ball.GrabInteractable.selectEntered.AddListener(OnBallGrabbed);
+    }
     public ThrowMode Mode => mode;
     public MonoBehaviour BaselineAlgorithmBehaviour => baselineAlgorithmBehaviour;
     public MonoBehaviour ActiveAlgorithmBehaviour => scenarioAlgorithm != null

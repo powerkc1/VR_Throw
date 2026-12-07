@@ -23,7 +23,12 @@ public class ThrowBall : MonoBehaviour
     public event Action NativeDetachCompleted;
     public event Action ManagedThrowInvalidated;
     public event Action ManagedBallCollision;
-    private void OnCollisionEnter(Collision collision) => ManagedBallCollision?.Invoke();
+    public event Action<ThrowBall, Collision> FirstContact;
+    private void OnCollisionEnter(Collision collision)
+    {
+        ManagedBallCollision?.Invoke();
+        FirstContact?.Invoke(this, collision);
+    }
     private void OnCollisionStay(Collision collision) => ManagedBallCollision?.Invoke();
 
     // Keep the Rigidbody dynamic so XRI can restore a throwable state on detach.
