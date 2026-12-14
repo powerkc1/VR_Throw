@@ -35,6 +35,8 @@ public static class SupportPushScenarioEditorChecks
             Check(!selector.enabled, "manual selector must be disabled");
             Check(!managerFields.FindProperty("manualAlgorithmSelection").boolValue, "automatic blocks");
             Check(managerFields.FindProperty("calibrateBeforeScenario").boolValue, "calibration enabled");
+            Check(managerFields.FindProperty("unrecordedPracticeThrows").intValue > 0, "unrecorded baseline practice enabled");
+            Check(managerFields.FindProperty("allowNextParticipant").boolValue, "next participant enabled");
             Check(managerFields.FindProperty("scenarioExperiment").objectReferenceValue == experiment, "scenario link");
             Check(loader.IsSupportPushScenario && experiment.IsSupportPushScenario, "AB config isolation");
             Check(loader.ConfigDirectory.EndsWith(Path.Combine("Config", "AB_2x2_Wall10")), "separate config folder");

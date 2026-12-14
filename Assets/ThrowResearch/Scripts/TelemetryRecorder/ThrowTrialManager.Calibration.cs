@@ -15,6 +15,54 @@ public partial class ThrowTrialManager
     [SerializeField] private Vector3 referenceLaunchAngularVelocity;
     [SerializeField, Min(0.1f)] private float referenceFlightTimeout = 10f;
     private bool calibrationPending, referenceGenerating;
+    [Header("AB participant lifecycle")]
+    [SerializeField, Min(0)] private int unrecordedPracticeThrows;
+    [SerializeField] private bool allowNextParticipant;
+    private int practiceCompleted, practiceTargetCount, participantNumber;
+    private string participantId;
+    public bool IsUnrecordedPractice => calibrationPending && practiceTargetCount > 0;
+    public bool IsUnrecordedPracticeInFlight => IsUnrecordedPractice && isActiveAndEnabled && !resetting && Stage == ThrowTrialStage.PracticeInFlight;
+    private const string PracticeGrabInstruction = "공을 잡아주세요.\n타겟을 향해 머리 위로 던져주세요.";
+    private const string PracticeThrowInstruction = "타겟을 향해 머리 위로 던져주세요.";
+    private const string NextParticipantInstruction = "A 버튼: 다음 실험";
+
+    // No telemetry capture, no attempt index, no files during practice.
+    // The final valid throw's temporary position anchor is kept only to preserve the existing reference generation.
+    public void NotifyPracticeImpact()
+    {
+        if (IsUnrecordedPracticeInFlight)
+            FinishPractice(!attemptLeftArea && IsParticipantInArea);
+    }
+
+    private void FinishPractice(bool success)
+    {
+        if (!IsUnrecordedPractice || (Stage != ThrowTrialStage.PracticeHeld && Stage != ThrowTrialStage.PracticeInFlight)) return;
+        if (success) practiceCompleted++;
+        if (practiceCompleted >= practiceTargetCount)
+        {
+            calibrationPending = false;
+            BeginCooldown("테스트 투척 완료");
+        }
+        else
+        {
+            calibrationSample = null;
+            BeginCooldown(success ? "테스트 투척 완료" : "다시 공을 잡고 투척하세요.");
+        }
+    }
+
+    private void SaveParticipantCompletion()
+    {
+        ThrowCsvStorage.WriteNew(Path.Combine(sessionOutputFolder, "session_completed.json"),
+            JsonUtility.ToJson(new ParticipantCompletion { participantId = participantId, sessionUid = sessionUid,
+                completedTrials = CompletedTrials, totalRepetitions = TotalRepetitions,
+                completedAtUtc = DateTime.UtcNow.ToString("O") }, true));
+    }
+
+    [Serializable] private class ParticipantCompletion
+    {
+        public string participantId, sessionUid, completedAtUtc;
+        public int completedTrials, totalRepetitions;
+    }
     private int calibrationAttemptIndex;
     private ThrowCalibrationSample calibrationSample;
     private string referenceFolder;
@@ -27,7 +75,7 @@ public partial class ThrowTrialManager
     public const string ReferenceInstruction = "테스트 투척 완료\n기준 궤적을 생성하고 있습니다.\n잠시 기다려주세요.";
     private const string AutoCalibrationGrabInstruction = "테스트 투척\n공을 잡아주세요.\n타겟을 향해 머리 위로 던져주세요.";
     private string CurrentGrabInstruction => calibrationPending
-        ? (UsesSupportPushScenario ? AutoCalibrationGrabInstruction : CalibrationGrabInstruction)
+        ? (IsUnrecordedPractice ? PracticeGrabInstruction : UsesSupportPushScenario ? AutoCalibrationGrabInstruction : CalibrationGrabInstruction)
         : GrabInstruction;
 
     private void ValidateCalibration()
@@ -46,11 +94,16 @@ public partial class ThrowTrialManager
     private void EnsureSessionOutput()
     {
         if (sessionOutputFolder != null) return;
-        sessionOutputFolder = ThrowCsvStorage.CreateSessionFolder(sessionStartedAt, validationOutputRoot, sessionUid);
+        if (UsesSupportPushScenario && allowNextParticipant)
+        {
+            participantNumber = ThrowCsvStorage.NextParticipantNumber(validationOutputRoot);
+            participantId = "P" + participantNumber.ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        sessionOutputFolder = ThrowCsvStorage.CreateSessionFolder(sessionStartedAt, validationOutputRoot, sessionUid, participantNumber);
         sessionId = Path.GetFileName(sessionOutputFolder);
         if (UsesExternalScenario) scenarioExperiment.Snapshot(sessionOutputFolder);
         ThrowCsvStorage.WriteNew(Path.Combine(sessionOutputFolder, "scenario.json"),
-            JsonUtility.ToJson(new SessionScenario { manualAlgorithmSelection = IsManualSession, totalRepetitions = TotalRepetitions, blocks = sessionPlan }, true));
+            JsonUtility.ToJson(new SessionScenario { manualAlgorithmSelection = IsManualSession, totalRepetitions = TotalRepetitions, unrecordedPracticeThrows = practiceTargetCount, blocks = sessionPlan }, true));
     }
 
     private void LateUpdate() => ObserveCalibrationController();

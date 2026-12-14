@@ -20,6 +20,12 @@ public static class ThrowSessionStorageChecks
         string third = ThrowCsvStorage.CreateSessionFolder(time, root);
         Require(Path.GetFileName(second) == "2026-10-31_19-23-45_02" && Path.GetFileName(third) == "2026-10-31_19-23-45_03", "Same-second sessions collided");
         Require(File.ReadAllText(Path.Combine(session, "session.json")) == manifest, "A later session overwrote the first manifest");
+        Require(ThrowCsvStorage.NextParticipantNumber(root) == 1, "Legacy sessions should not claim participant IDs");
+        string participantOne = ThrowCsvStorage.CreateSessionFolder(time, root, "participant-one", ThrowCsvStorage.NextParticipantNumber(root));
+        string participantTwo = ThrowCsvStorage.CreateSessionFolder(time, root, "participant-two", ThrowCsvStorage.NextParticipantNumber(root));
+        Require(File.ReadAllText(Path.Combine(participantOne, "session.json")).Contains("P001"), "First participant ID missing");
+        Require(File.ReadAllText(Path.Combine(participantTwo, "session.json")).Contains("P002"), "Second participant ID missing");
+        Require(ThrowCsvStorage.NextParticipantNumber(root) == 3, "Participant sequence does not persist");
         string id = Path.GetFileName(session);
         foreach (int attempt in new[] { 0, 1, 9, 10 })
         {

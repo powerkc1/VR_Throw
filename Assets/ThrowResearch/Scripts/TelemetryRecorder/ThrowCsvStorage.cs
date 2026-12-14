@@ -48,9 +48,26 @@ public static class ThrowCsvStorage
         return Path.Combine(SessionFolder(sessionId, root), ScenarioBlockName(block), attemptName);
     }
 
-    // The manifest reserves a fresh session even if two creators race in the same second.
-    public static string CreateSessionFolder(DateTimeOffset startedAt, string root = null, string sessionUid = null)
+    // Per-installation participant sequence. Existing timestamp-only sessions are preserved.
+    public static int NextParticipantNumber(string root = null)
     {
+        string trials = Path.Combine(root ?? Root, "Trials");
+        int highest = 0;
+        if (Directory.Exists(trials))
+            foreach (string folder in Directory.EnumerateDirectories(trials))
+            {
+                string manifest = Path.Combine(folder, "session.json");
+                if (!File.Exists(manifest)) continue;
+                var metadata = JsonUtility.FromJson<SessionMetadata>(File.ReadAllText(manifest));
+                if (metadata != null) highest = Math.Max(highest, metadata.participantNumber);
+            }
+        return checked(highest + 1);
+    }
+
+    // The manifest reserves a fresh session even if two creators race in the same second.
+    public static string CreateSessionFolder(DateTimeOffset startedAt, string root = null, string sessionUid = null, int participantNumber = 0)
+    {
+        if (participantNumber < 0) throw new ArgumentOutOfRangeException(nameof(participantNumber));
         EnsureFolders(root);
         string timestamp = startedAt.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
         for (int suffix = 1; ; suffix++)
@@ -62,6 +79,8 @@ public static class ThrowCsvStorage
             var metadata = new SessionMetadata
             {
                 sessionId = id, sessionUid = sessionUid ?? Guid.NewGuid().ToString("N"),
+                participantNumber = participantNumber,
+                participantId = participantNumber > 0 ? "P" + participantNumber.ToString("D3", CultureInfo.InvariantCulture) : null,
                 startedAtLocal = startedAt.ToString("O", CultureInfo.InvariantCulture),
                 startedAtUtc = startedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
                 utcOffset = startedAt.ToString("zzz", CultureInfo.InvariantCulture)
@@ -84,6 +103,8 @@ public static class ThrowCsvStorage
     [Serializable] private class SessionMetadata
     {
         public int layoutVersion = 3;
+        public int participantNumber;
+        public string participantId;
         public string sessionId, sessionUid, startedAtLocal, startedAtUtc, utcOffset;
     }
 

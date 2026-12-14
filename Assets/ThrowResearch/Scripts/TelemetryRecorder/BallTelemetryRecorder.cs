@@ -332,7 +332,15 @@ public class BallTelemetryRecorder : MonoBehaviour
 
     private void TryRecordImpact(Collision collision)
     {
-        if (!isRecording || impactRecorded || isHeld || grabInteractable.isSelected)
+        // Practice uses the same impact layers, but must not start or write telemetry.
+        if (!isRecording)
+        {
+            if (trialManager != null && trialManager.IsUnrecordedPracticeInFlight && !isHeld && !grabInteractable.isSelected &&
+                (validImpactLayers.value & (1 << collision.gameObject.layer)) != 0)
+                trialManager.NotifyPracticeImpact();
+            return;
+        }
+        if (impactRecorded || isHeld || grabInteractable.isSelected)
             return;
 
         // Trial 시작 전부터 바닥 위에 놓여 있을 수 있으므로

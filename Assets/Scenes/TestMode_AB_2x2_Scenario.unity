@@ -262,6 +262,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ThrowTrialManager
   calibrateBeforeScenario: 1
+  unrecordedPracticeThrows: 10
+  allowNextParticipant: 1
   calibrationTarget: {x: -1.359, y: 0, z: -8.39984}
   referenceLaunchVelocity: {x: 0, y: 3, z: -8}
   referenceLaunchAngularVelocity: {x: 0, y: 0, z: 0}
